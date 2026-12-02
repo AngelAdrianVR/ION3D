@@ -13,6 +13,7 @@ const selectedIds = ref([]);
 
 // Referencias DOM
 const dropdownRef = ref(null);
+let polling = null;
 
 // Formateo de fecha relativo simple
 const timeAgo = (dateString) => {
@@ -65,9 +66,13 @@ onMounted(() => {
     // Carga inicial solo del conteo si quisieras optimizar, 
     // pero aquí cargamos todo para simplificar
     fetchNotifications(); 
+    polling = setInterval(fetchNotifications, 30000);
 });
 
-onUnmounted(() => document.removeEventListener('click', closeOnClickOutside));
+onUnmounted(() => {
+    document.removeEventListener('click', closeOnClickOutside);
+    if (polling) clearInterval(polling);
+});
 
 // Acciones
 const handleNotificationClick = async (notification) => {
