@@ -130,6 +130,7 @@ const filteredPosItems = computed(() => {
         { name: 'Terminal PV', route: 'pos.index', permission: 'pos.access' },
         { name: 'Cajas', route: 'cash-registers.index', permission: 'pos.access' }, // Asumimos acceso si entra al POS
         { name: 'Ventas', route: 'orders.index', permission: 'orders.index' },
+        { name: 'Pedidos', route: 'online-orders.index', permission: 'orders.index' },
     ];
     return items.filter(item => can(item.permission));
 });
@@ -155,6 +156,7 @@ const isWebManagementActive = computed(() => {
 // --- 4. GRUPO: CONFIGURACIÓN ---
 const filteredConfigItems = computed(() => {
     const items = [
+        { name: 'General', route: 'settings.general.index', permission: 'roles.index' },
         { name: 'Roles y Permisos', route: 'roles.index', permission: 'roles.index' },
         { name: 'Calendario de citas', route: 'settings.calendar.index', permission: 'calendar.manage' } 
     ];

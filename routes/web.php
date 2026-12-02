@@ -4,9 +4,13 @@ use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\AvailabilityExceptionController;
 use App\Http\Controllers\BusinessHourController;
 use App\Http\Controllers\CashRegisterController;
+use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\ClientController;
 use App\Http\Controllers\ClientLedgerController;
 use App\Http\Controllers\ContactMessageController;
+use App\Http\Controllers\MercadoPagoController;
+use App\Http\Controllers\OnlineOrderController;
+use App\Http\Controllers\OrderTrackingController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InventoryMovementController;
 use App\Http\Controllers\LandingController;
@@ -17,6 +21,7 @@ use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PageManagementController;
 use App\Http\Controllers\RoleController;
+use App\Http\Controllers\SettingController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\UserController;
 use Illuminate\Foundation\Application;
@@ -54,12 +59,22 @@ Route::get('/appointments/check-availability', [AppointmentController::class, 'c
 // NUEVA RUTA: Guardar mensajes de contacto
 Route::post('/contacto-mensaje', [ContactMessageController::class, 'store'])->name('contact.store');
 
+// TIENDA EN LÍNEA (Carrito y Checkout) ===========================================================
+Route::get('/carrito', fn () => Inertia::render('Cart/Index'))->name('cart.index');
+Route::get('/checkout', [CheckoutController::class, 'index'])->name('checkout.index');
+Route::post('/checkout', [CheckoutController::class, 'store'])->name('checkout.store');
+Route::get('/checkout/resultado/{reference}', [CheckoutController::class, 'result'])->name('checkout.result');
+Route::post('/mercadopago/webhook', [MercadoPagoController::class, 'webhook'])->name('mercadopago.webhook');
+
 // Endpoint ligero para obtener lista de servicios en el Modal de Citas
 Route::get('/api/services-list', function () {
     return ServicePackage::where('is_active', true)
         ->orderBy('title', 'asc')
         ->pluck('title');
 })->name('api.services.list');
+
+// RASTREO PÚBLICO DE PEDIDOS
+Route::get('/rastrear-pedido', [OrderTrackingController::class, 'index'])->name('tracking.index');
 
 
 // INTRANET (PANEL ADMINISTRATIVO) ================================================================
@@ -187,6 +202,14 @@ Route::middleware([
         Route::post('/bulk-action', [NotificationController::class, 'bulkAction'])->name('bulk');
     });
 
+
+    // ---------------------------- CONFIGURACIÓN GENERAL ----------------------------
+    Route::get('/settings/general', [SettingController::class, 'index'])->name('settings.general.index');
+    Route::put('/settings/general', [SettingController::class, 'update'])->name('settings.general.update');
+
+    // Pedidos realizados desde la tienda en línea
+    Route::get('/online-orders', [OnlineOrderController::class, 'index'])->name('online-orders.index');
+    Route::put('/online-orders/{order}/status', [OnlineOrderController::class, 'updateStatus'])->name('online-orders.update-status');
 
     // ---------------------------- CONFIGURACIÓN DE AGENDA ----------------------------
     Route::get('/settings/calendar', [BusinessHourController::class, 'index'])->name('settings.calendar.index');

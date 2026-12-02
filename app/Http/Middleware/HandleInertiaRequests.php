@@ -47,6 +47,8 @@ class HandleInertiaRequests extends Middleware
                 // Si hay usuario, obtenemos TODOS sus permisos (directos + heredados de roles)
                 'permissions' => $user ? $user->getAllPermissions()->pluck('name') : [],
             ],
+            // Habilita los botones de compra en línea y el carrito en todo el sitio
+            'onlinePaymentsEnabled' => \App\Models\Setting::bool('online_payments_enabled'),
         ];
     }
 }

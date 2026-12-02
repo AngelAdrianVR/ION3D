@@ -24,6 +24,11 @@ return Application::configure(basePath: dirname(__DIR__))
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
         ]);
 
+        // Mercado Pago envía sus notificaciones sin token CSRF.
+        $middleware->validateCsrfTokens(except: [
+            'mercadopago/webhook',
+        ]);
+
         //
     })
     ->withExceptions(function (Exceptions $exceptions) {

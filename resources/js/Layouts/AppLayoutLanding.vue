@@ -6,7 +6,8 @@ import {
     NButton, 
     NMessageProvider
 } from 'naive-ui';
-import AppointmentModal from '@/Components/MyComponents/AppointmentModal.vue'; 
+import AppointmentModal from '@/Components/MyComponents/AppointmentModal.vue';
+import { useCart } from '@/Composables/useCart';
 
 export default {
     name: 'AppLayoutLanding',
@@ -17,6 +18,17 @@ export default {
         NButton,
         NMessageProvider,
         AppointmentModal
+    },
+    setup() {
+        const { items, itemCount, total, updateQuantity, removeItem } = useCart();
+
+        return {
+            cartItems: items,
+            cartCount: itemCount,
+            cartTotal: total,
+            cartUpdateQuantity: updateQuantity,
+            cartRemoveItem: removeItem,
+        };
     },
     data() {
         return {
@@ -48,6 +60,7 @@ export default {
                 { label: 'Productos', href: '/productos', icon: 'box' },
                 { label: 'Servicios', href: '/servicios', icon: 'grid' },
                 { label: 'Contacto', href: '/contacto', icon: 'mail' },
+                { label: 'Rastrear pedido', href: '/rastrear-pedido', icon: 'search' },
             ]
         }
     },
@@ -73,6 +86,19 @@ export default {
         isActive(routePrefix) {
             return this.$page.url.startsWith(routePrefix);
         },
+        goToCart() {
+            this.$inertia.visit('/carrito');
+        },
+        goToCheckout() {
+            if (!this.cartItems.length) return;
+            this.$inertia.visit('/checkout');
+        },
+        formatCurrency(amount) {
+            return new Intl.NumberFormat('es-MX', {
+                style: 'currency',
+                currency: 'MXN'
+            }).format(Number(amount) || 0);
+        },
         // Icono helper para el menú móvil
         getIconPath(name) {
             const paths = {
@@ -81,7 +107,8 @@ export default {
                 grid: 'M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z',
                 image: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z',
                 mail: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
-                box: 'M20 13V7a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 002 7v6a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0020 13z M12 22V12 M12 12L3 7 M12 12l9-5'
+                box: 'M20 13V7a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 002 7v6a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0020 13z M12 22V12 M12 12L3 7 M12 12l9-5',
+                search: 'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z'
             };
             return paths[name] || '';
         }
@@ -111,8 +138,8 @@ export default {
                         :class="[
                             'transition-all duration-500 ease-[cubic-bezier(0.25,0.8,0.25,1)] flex items-center',
                             isScrolled 
-                                ? 'w-[95%] md:w-auto bg-white/60 backdrop-blur-md border border-slate-200 shadow-2xl shadow-[#2f4b59]/10 rounded-full px-4 py-2 gap-2 justify-between md:justify-start' 
-                                : 'container mx-auto px-6 bg-transparent border-transparent gap-8 justify-between md:justify-start'
+                                ? 'w-[95%] lg:w-auto bg-white/60 backdrop-blur-md border border-slate-200 shadow-2xl shadow-[#2f4b59]/10 rounded-full px-4 py-2 gap-2 justify-between lg:justify-start'
+                                : 'container mx-auto px-6 bg-transparent border-transparent gap-8 justify-between lg:justify-start'
                         ]"
                     >
                         <!-- 1. LOGO -->
@@ -134,61 +161,186 @@ export default {
                         </Link>
 
                         <!-- 2. MENÚ CENTRAL (Desktop) -->
-                        <div class="hidden md:flex items-center">
+                        <div class="hidden lg:flex items-center">
                             <div class="flex items-center transition-all duration-300" 
-                                 :class="[isScrolled ? 'gap-1' : 'gap-6 bg-white/50 px-6 py-2 rounded-full border border-white/10 backdrop-blur-sm shadow-sm']">
+                                 :class="[isScrolled ? 'gap-1' : 'gap-2 xl:gap-5 bg-white/50 px-4 xl:px-6 py-2 rounded-full border border-white/10 backdrop-blur-sm shadow-sm']">
                                 
+                                <Link href="/inicio"
+                                    class="relative px-3 py-2 text-sm font-medium transition-colors rounded-full hover:bg-[#2f4b59]/20"
+                                    :class="isActive('/inicio') ? 'text-[#2f4b59] font-bold bg-gray-200/80' : 'text-slate-600 hover:text-[#2f4b59]'">
+                                    Inicio
+                                </Link>
+
                                 <Link href="/portafolio"
-                                    class="relative px-4 py-2 text-sm font-medium transition-colors rounded-full hover:bg-[#2f4b59]/20"
+                                    class="relative px-3 py-2 text-sm font-medium transition-colors rounded-full hover:bg-[#2f4b59]/20"
                                     :class="isActive('/portafolio') ? 'text-[#2f4b59] font-bold bg-gray-200/80' : 'text-slate-600 hover:text-[#2f4b59]'">
                                     Galería
                                 </Link>
 
                                 <Link href="/proceso" 
-                                    class="relative px-4 py-2 text-sm font-medium transition-colors rounded-full hover:bg-[#2f4b59]/20"
+                                    class="relative px-3 py-2 text-sm font-medium transition-colors rounded-full hover:bg-[#2f4b59]/20"
                                     :class="isActive('/proceso') ? 'text-[#2f4b59] font-bold bg-gray-200/80' : 'text-slate-600 hover:text-[#2f4b59]'">
                                     Proceso
                                 </Link>
 
                                 <Link href="/productos"
-                                     class="relative px-4 py-2 text-sm font-medium transition-colors rounded-full hover:bg-[#2f4b59]/20"
+                                     class="relative px-3 py-2 text-sm font-medium transition-colors rounded-full hover:bg-[#2f4b59]/20"
                                      :class="isActive('/productos') ? 'text-[#2f4b59] font-bold bg-gray-200/80' : 'text-slate-600 hover:text-[#2f4b59]'">
                                     Productos
                                 </Link>
 
                                 <Link href="/servicios"
-                                     class="relative px-4 py-2 text-sm font-medium transition-colors rounded-full hover:bg-[#2f4b59]/20"
+                                     class="relative px-3 py-2 text-sm font-medium transition-colors rounded-full hover:bg-[#2f4b59]/20"
                                      :class="isActive('/servicios') ? 'text-[#2f4b59] font-bold bg-gray-200/80' : 'text-slate-600 hover:text-[#2f4b59]'">
                                     Servicios
                                 </Link>
                                 
                                  <Link href="/contacto" 
-                                    class="relative px-4 py-2 text-sm font-medium transition-colors rounded-full hover:bg-[#2f4b59]/20"
+                                    class="relative px-3 py-2 text-sm font-medium transition-colors rounded-full hover:bg-[#2f4b59]/20"
                                     :class="isActive('/contacto') ? 'text-[#2f4b59] font-bold bg-gray-200/80' : 'text-slate-600 hover:text-[#2f4b59]'">
                                     Contacto
+                                </Link>
+
+                                <Link href="/rastrear-pedido"
+                                    class="relative px-3 py-2 text-sm font-medium transition-colors rounded-full hover:bg-[#2f4b59]/20 whitespace-nowrap"
+                                    :class="isActive('/rastrear-pedido') ? 'text-[#2f4b59] font-bold bg-gray-200/80' : 'text-slate-600 hover:text-[#2f4b59]'">
+                                    Rastrear pedido
                                 </Link>
                             </div>
                         </div>
 
-                        <!-- 3. BOTÓN DE ACCIÓN (Desktop) -->
-                        <div class="hidden md:block transition-all duration-500" :class="[isScrolled ? 'pr-1' : 'ml-auto']">
+                        <!-- 3. CARRITO (Desktop) -->
+                        <div v-if="$page.props.onlinePaymentsEnabled" class="relative group hidden lg:block transition-all duration-500" :class="[isScrolled ? 'pr-1' : '']">
+                            <button
+                                type="button"
+                                class="relative flex items-center justify-center w-10 h-10 rounded-full bg-white/70 border border-slate-200 text-[#2f4b59] hover:bg-[#2f4b59] hover:text-white transition-all shadow-sm"
+                                aria-label="Ver carrito"
+                                @click="goToCart"
+                            >
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                                </svg>
+                                <span v-if="cartCount > 0" class="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center shadow-md">
+                                    {{ cartCount }}
+                                </span>
+                            </button>
+
+                            <!-- Vista previa del carrito -->
+                            <div class="invisible opacity-0 translate-y-2 group-hover:visible group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 absolute right-0 top-full pt-3 w-80 z-[60]">
+                                <div class="bg-white rounded-2xl shadow-2xl border border-slate-100 overflow-hidden">
+                                    <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                                        <span class="font-bold text-[#2f4b59] text-sm">Tu carrito</span>
+                                        <span class="text-xs text-slate-400">{{ cartCount }} artículo(s)</span>
+                                    </div>
+
+                                    <div v-if="cartItems.length" class="max-h-64 overflow-y-auto divide-y divide-slate-50">
+                                        <div v-for="item in cartItems" :key="item.id" class="flex items-start gap-3 px-4 py-3">
+                                            <div class="w-10 h-10 rounded-lg bg-slate-100 overflow-hidden shrink-0">
+                                                <img v-if="item.image" :src="item.image" :alt="item.name" class="w-full h-full object-cover" />
+                                            </div>
+                                            <div class="flex-1 min-w-0">
+                                                <p class="text-xs font-semibold text-slate-700 truncate">{{ item.name }}</p>
+                                                <div class="flex items-center gap-2 mt-1.5">
+                                                    <div class="flex items-center border border-slate-200 rounded-lg overflow-hidden bg-white">
+                                                        <button
+                                                            type="button"
+                                                            class="w-6 h-6 flex items-center justify-center text-slate-500 hover:bg-slate-100 transition-colors"
+                                                            aria-label="Quitar una pieza"
+                                                            @click="cartUpdateQuantity(item.id, item.quantity - 1)"
+                                                        >−</button>
+                                                        <span class="w-7 text-center text-xs font-bold text-slate-700">{{ item.quantity }}</span>
+                                                        <button
+                                                            type="button"
+                                                            class="w-6 h-6 flex items-center justify-center text-slate-500 hover:bg-slate-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                                            aria-label="Agregar una pieza"
+                                                            :disabled="item.stock && item.quantity >= item.stock"
+                                                            @click="cartUpdateQuantity(item.id, item.quantity + 1)"
+                                                        >+</button>
+                                                    </div>
+                                                    <span class="text-[11px] text-slate-400">{{ formatCurrency(item.price) }}</span>
+                                                </div>
+                                            </div>
+                                            <div class="flex flex-col items-end gap-1.5 shrink-0">
+                                                <span class="text-xs font-bold text-[#2f4b59]">{{ formatCurrency(item.price * item.quantity) }}</span>
+                                                <button
+                                                    type="button"
+                                                    class="text-slate-300 hover:text-red-500 transition-colors"
+                                                    aria-label="Eliminar del carrito"
+                                                    title="Eliminar del carrito"
+                                                    @click="cartRemoveItem(item.id)"
+                                                >
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                    </svg>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div v-else class="px-4 py-6 text-center">
+                                        <p class="text-sm text-slate-400 mb-3">Tu carrito está vacío</p>
+                                        <Link
+                                            href="/productos"
+                                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-bold text-white bg-[#2f4b59] hover:bg-[#3e6070] transition-colors"
+                                        >
+                                            Ver productos
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                                            </svg>
+                                        </Link>
+                                    </div>
+
+                                    <div class="px-4 py-3 border-t border-slate-100 flex items-center justify-between">
+                                        <span class="text-xs text-slate-500 font-medium">Total</span>
+                                        <span class="font-extrabold text-[#2f4b59]">{{ formatCurrency(cartTotal) }}</span>
+                                    </div>
+                                    <div class="p-3 pt-0 grid grid-cols-2 gap-2">
+                                        <button @click="goToCart" class="px-3 py-2 rounded-lg text-xs font-bold text-[#2f4b59] bg-slate-100 hover:bg-slate-200 transition-colors">
+                                            Ver carrito
+                                        </button>
+                                        <button @click="goToCheckout" :disabled="!cartItems.length" class="px-3 py-2 rounded-lg text-xs font-bold text-white bg-green-500 hover:bg-green-600 disabled:bg-slate-200 disabled:text-slate-400 transition-colors">
+                                            Pagar
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 4. BOTÓN DE ACCIÓN (Desktop) -->
+                        <div class="hidden lg:block transition-all duration-500" :class="[isScrolled ? 'pr-1' : 'ml-auto']">
                             <n-button 
                                 type="primary" 
                                 :round="true" 
                                 :size="isScrolled ? 'medium' : 'large'" 
                                 class="shadow-lg shadow-[#2f4b59]/20 transition-all duration-300"
+                                title="Agendar cita"
+                                aria-label="Agendar cita"
                                 @click="showAppointmentModal = true"
                             >
                                 <template #icon>
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
                                 </template>
-                                <span v-if="!isScrolled">Vive la Experiencia NODO</span>
-                                <span v-else>Agendar</span>
+                                <span v-if="!isScrolled" class="hidden xl:inline">Vive la Experiencia NODO</span>
+                                <span v-if="isScrolled">Agendar</span>
                             </n-button>
                         </div>
 
+                        <!-- Carrito (Móvil) -->
+                        <button
+                            v-if="$page.props.onlinePaymentsEnabled"
+                            @click="goToCart"
+                            class="lg:hidden relative p-2 text-slate-700 hover:text-[#2f4b59] transition-colors bg-white/50 rounded-full border border-slate-200"
+                            aria-label="Ver carrito"
+                        >
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                            </svg>
+                            <span v-if="cartCount > 0" class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-green-500 text-white text-[10px] font-bold flex items-center justify-center shadow-md">
+                                {{ cartCount }}
+                            </span>
+                        </button>
+
                         <!-- Botón Menú Móvil -->
-                        <button @click="toggleMobileMenu" class="md:hidden p-2 text-slate-700 hover:text-[#2f4b59] transition-colors bg-white/50 rounded-full border border-slate-200 z-50 relative">
+                        <button @click="toggleMobileMenu" class="lg:hidden p-2 text-slate-700 hover:text-[#2f4b59] transition-colors bg-white/50 rounded-full border border-slate-200 z-50 relative">
                             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path v-if="!mobileMenuOpen" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
                                 <path v-else stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
@@ -210,12 +362,12 @@ export default {
                 <!-- ========================================== -->
                 <!-- Backdrop oscuro -->
                 <transition enter-active-class="transition-opacity duration-300" enter-from-class="opacity-0" enter-to-class="opacity-100" leave-active-class="transition-opacity duration-300" leave-from-class="opacity-100" leave-to-class="opacity-0">
-                    <div v-if="mobileMenuOpen" class="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm md:hidden" @click="toggleMobileMenu"></div>
+                    <div v-if="mobileMenuOpen" class="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm lg:hidden" @click="toggleMobileMenu"></div>
                 </transition>
 
                 <!-- Panel deslizante -->
                 <transition enter-active-class="transition-transform duration-300 ease-out" enter-from-class="translate-x-full" enter-to-class="translate-x-0" leave-active-class="transition-transform duration-300 ease-in" leave-from-class="translate-x-0" leave-to-class="translate-x-full">
-                    <div v-if="mobileMenuOpen" class="fixed top-0 right-0 bottom-0 w-[85%] max-w-sm z-50 bg-slate-50/95 backdrop-blur-2xl shadow-2xl md:hidden border-l border-white/50 flex flex-col">
+                    <div v-if="mobileMenuOpen" class="fixed top-0 right-0 bottom-0 w-[85%] max-w-sm z-50 bg-slate-50/95 backdrop-blur-2xl shadow-2xl lg:hidden border-l border-white/50 flex flex-col">
                         
                         <!-- Header del Menú -->
                         <div class="h-24 flex items-center justify-between px-6 border-b border-slate-200">
@@ -249,6 +401,24 @@ export default {
 
                                 <!-- Flecha -->
                                 <svg class="w-5 h-5 ml-auto opacity-0 group-hover:opacity-100 -translate-x-2 group-hover:translate-x-0 transition-all text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+                            </Link>
+
+                            <!-- Carrito en Móvil -->
+                            <Link
+                                v-if="$page.props.onlinePaymentsEnabled"
+                                href="/carrito"
+                                @click="toggleMobileMenu"
+                                class="flex items-center gap-4 px-4 py-4 rounded-xl transition-all duration-300 group relative overflow-hidden text-slate-600 hover:bg-white hover:shadow-sm"
+                            >
+                                <div class="w-10 h-10 rounded-full flex items-center justify-center transition-colors bg-slate-100 text-slate-400 group-hover:bg-white group-hover:text-[#2f4b59]">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+                                    </svg>
+                                </div>
+                                <span class="font-bold text-lg tracking-tight">Carrito</span>
+                                <span class="ml-auto min-w-6 h-6 px-1.5 rounded-full bg-green-500 text-white text-xs font-bold flex items-center justify-center">
+                                    {{ cartCount }}
+                                </span>
                             </Link>
 
                             <!-- Botón Agendar en Móvil -->
@@ -334,6 +504,7 @@ export default {
                                     <li><Link href="/proceso" class="hover:text-[#4cc9f0] transition-colors">Nuestro Proceso</Link></li>
                                     <li><Link href="/servicios" class="hover:text-[#4cc9f0] transition-colors">Paquetes</Link></li>
                                     <li><Link href="/contacto" class="hover:text-[#4cc9f0] transition-colors">Contacto</Link></li>
+                                    <li><Link href="/rastrear-pedido" class="hover:text-[#4cc9f0] transition-colors">Rastrear pedido</Link></li>
                                 </ul>
                             </div>
 

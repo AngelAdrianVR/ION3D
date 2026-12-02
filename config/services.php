@@ -35,4 +35,13 @@ return [
         ],
     ],
 
+    'mercadopago' => [
+        // Token privado (Access Token). Se obtiene en el panel de Mercado Pago > Credenciales.
+        'access_token' => env('MERCADOPAGO_ACCESS_TOKEN'),
+        // Llave pública (Public Key). Opcional para Checkout Pro.
+        'public_key' => env('MERCADOPAGO_PUBLIC_KEY'),
+        // Usa true mientras hagas pruebas con credenciales de prueba.
+        'sandbox' => env('MERCADOPAGO_SANDBOX', false),
+    ],
+
 ];
