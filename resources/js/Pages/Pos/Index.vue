@@ -26,7 +26,7 @@
             </div>
         </div>
         <!-- Información del Vendedor -->
-        <div class=" hidden md:block">
+        <div class="hidden xl:block">
             <p class="text-xs text-gray-400 font-bold uppercase">Atendiendo</p>
             <p class="text-sm font-bold text-gray-700">{{ user.name }}</p>
         </div>
@@ -34,7 +34,7 @@
     <n-config-provider :theme-overrides="iosThemeOverrides">
         
 
-        <div class="h-[calc(100vh-140px)] flex flex-col md:flex-row overflow-hidden bg-gray-50">
+        <div class="h-[calc(100dvh-128px)] xl:h-[calc(100dvh-140px)] flex flex-col md:flex-row overflow-hidden bg-gray-50">
             
             <!-- COLUMNA IZQUIERDA: CATÁLOGO -->
             <div class="w-full md:w-7/12 lg:w-3/4 flex flex-col h-full border-r border-gray-200">
@@ -81,7 +81,7 @@
                         <p>No se encontraron items.</p>
                     </div>
 
-                    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                    <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 lg:gap-4">
                         <div 
                             v-for="item in filteredCatalog" 
                             :key="item.id + item.type"
@@ -119,9 +119,9 @@
                              </div>
 
                              <div class="mt-auto pt-2 border-t border-gray-50">
-                                <div class="flex justify-between items-center">
-                                    <span class="font-bold text-lg text-gray-900">{{ formatCurrency(item.sale_price) }}</span>
-                                    <span v-if="item.type === 'product'" class="text-[10px] px-1.5 py-0.5 bg-gray-100 rounded text-gray-500 font-mono border border-gray-200">
+                                <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                                    <span class="font-bold text-base lg:text-lg text-gray-900 leading-none">{{ formatCurrency(item.sale_price) }}</span>
+                                    <span v-if="item.type === 'product'" class="text-[10px] px-1.5 py-0.5 bg-gray-100 rounded text-gray-500 font-mono border border-gray-200 whitespace-nowrap">
                                         Stock: {{ item.stock_quantity }}
                                     </span>
                                 </div>
@@ -153,9 +153,9 @@
                         
                         <!-- Cantidad -->
                         <div class="flex flex-col items-center gap-1 shrink-0">
-                            <button @click="incrementItem(index)" class="w-6 h-6 rounded bg-gray-50 text-blue-600 border border-blue-100 hover:bg-blue-50 flex items-center justify-center text-xs font-bold transition-colors">+</button>
+                            <button @click="incrementItem(index)" class="w-7 h-7 rounded bg-gray-50 text-blue-600 border border-blue-100 hover:bg-blue-50 flex items-center justify-center text-sm font-bold transition-colors">+</button>
                             <span class="font-mono font-bold text-sm">{{ item.quantity }}</span>
-                            <button @click="decrementItem(index)" class="w-6 h-6 rounded bg-gray-50 text-gray-500 border border-gray-200 hover:bg-gray-100 flex items-center justify-center text-xs font-bold transition-colors">-</button>
+                            <button @click="decrementItem(index)" class="w-7 h-7 rounded bg-gray-50 text-gray-500 border border-gray-200 hover:bg-gray-100 flex items-center justify-center text-sm font-bold transition-colors">-</button>
                         </div>
 
                         <!-- Mini Imagen -->
@@ -201,7 +201,7 @@
                     <button 
                         @click="openCheckout"
                         :disabled="cart.length === 0 || !activeSession"
-                        class="w-full py-3.5 bg-gray-900 text-white rounded-xl font-bold text-lg shadow-lg shadow-gray-900/20 hover:bg-gray-800 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
+                        class="w-full py-4 bg-gray-900 text-white rounded-xl font-bold text-lg shadow-lg shadow-gray-900/20 hover:bg-gray-800 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
                     >
                         <span>Cobrar</span>
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" /></svg>

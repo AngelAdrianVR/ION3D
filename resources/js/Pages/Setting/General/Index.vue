@@ -26,6 +26,7 @@ import {
     KeyOutline,
     ShieldCheckmarkOutline,
 } from '@vicons/ionicons5';
+import { notification } from '@/Composables/useTimedNotification';
 
 const props = defineProps({
     settings: { type: Object, required: true },
@@ -33,7 +34,7 @@ const props = defineProps({
     testCards: { type: Array, default: () => [] },
 });
 
-const { notification, dialog } = createDiscreteApi(['notification', 'dialog']);
+const { dialog } = createDiscreteApi(['dialog']);
 
 const page = usePage();
 const canManage = computed(() => page.props.auth?.permissions?.includes('roles.index'));
@@ -50,7 +51,7 @@ const handleDeveloperClick = () => {
 
     if (developerClicks.value >= 10 && !showDeveloperSettings.value) {
         showDeveloperSettings.value = true;
-        notification.success({ content: 'Modo desarrollador desbloqueado', duration: 2500 });
+        notification.success({ content: 'Modo desarrollador desbloqueado' });
     }
 };
 
@@ -60,10 +61,10 @@ const saveSetting = (key, value, rollback) => {
     router.put(route('settings.general.update'), { [key]: value }, {
         preserveScroll: true,
         preserveState: true,
-        onSuccess: () => notification.success({ content: 'Configuración actualizada', duration: 2000 }),
+        onSuccess: () => notification.success({ content: 'Configuración actualizada' }),
         onError: () => {
             rollback();
-            notification.error({ content: 'No se pudo guardar la configuración', duration: 3000 });
+            notification.error({ content: 'No se pudo guardar la configuración' });
         },
         onFinish: () => {
             if (savingKey.value === key) {
@@ -199,9 +200,9 @@ const checkGatewayCredentials = async () => {
             : '';
 
         if (data.ok) {
-            notification.success({ content: data.message + account, duration: 7000 });
+            notification.success({ content: data.message + account });
         } else {
-            notification.error({ content: data.message + account, duration: 9000 });
+            notification.error({ content: data.message + account });
         }
     } catch (error) {
         notification.error({
@@ -224,9 +225,8 @@ const handleSandboxChange = (value) => {
         preserveState: true,
         onSuccess: () => notification.success({
             content: value
-                ? 'Sandbox activado. Usa el Access Token del entorno Prueba.'
-                : 'Sandbox desactivado. Usa credenciales de producción.',
-            duration: 3500,
+                ? 'Sandbox activado. Usa el Access Token del selector Prueba.'
+                : 'Sandbox desactivado. Usa el Access Token del selector Producción.',
         }),
         onError: () => {
             sandboxEnabled.value = previous;
@@ -560,6 +560,18 @@ const darkInput = 'w-full rounded-xl border border-slate-700 bg-slate-900/80 px-
                             </div>
                         </div>
 
+                        <p class="mt-2 text-[11px] text-slate-500">
+                            Copia la <strong class="text-slate-300">Public Key</strong> y el
+                            <strong class="text-slate-300">Access Token</strong> del mismo selector
+                            <strong class="text-slate-300">Prueba</strong>. Si mezclas una Public Key de producción
+                            con un Access Token de prueba, el token de tarjeta se genera como
+                            <code class="rounded bg-slate-800 px-1 py-0.5 font-mono text-slate-400">live_mode</code>;
+                            usa el par completo del selector Prueba.
+                            Para probar tarjetas en local, abre el checkout por
+                            <strong class="text-slate-300">HTTPS</strong>; Mercado Pago bloquea la tokenización en
+                            <code class="rounded bg-slate-800 px-1 py-0.5 font-mono text-slate-400">http://</code>.
+                        </p>
+
                         <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
                             <button
                                 type="button"
@@ -603,10 +615,19 @@ const darkInput = 'w-full rounded-xl border border-slate-700 bg-slate-900/80 px-
                         </p>
 
                         <p class="mt-3 text-[11px] text-slate-500">
-                            Copia las credenciales del entorno <strong class="text-slate-300">Prueba</strong> en Integraciones.
-                            Pueden empezar con <code class="rounded bg-slate-800 px-1 py-0.5 font-mono text-slate-400">TEST-</code>
-                            o <code class="rounded bg-slate-800 px-1 py-0.5 font-mono text-slate-400">APP_USR-</code>;
-                            no cambies el prefijo del token, Mercado Pago lo rechaza.
+                            Tanto las credenciales de <strong class="text-slate-300">Prueba</strong> como las de
+                            <strong class="text-slate-300">Producción</strong> empiezan con
+                            <code class="rounded bg-slate-800 px-1 py-0.5 font-mono text-slate-400">APP_USR-</code>.
+                            No cambies el prefijo para “convertir” un token: Mercado Pago lo rechaza.
+                            El entorno se elige con el selector <strong class="text-slate-300">Prueba / Producción</strong>
+                            en
+                            <a
+                                href="https://www.mercadopago.com.mx/developers/panel/app"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="text-cyan-400 underline decoration-cyan-400/40 hover:text-cyan-300"
+                            >Integraciones</a>;
+                            copia el Access Token completo del selector que corresponda.
                         </p>
 
                         <p class="mt-3 flex items-center gap-1.5 text-[11px] text-slate-500">

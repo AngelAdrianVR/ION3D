@@ -11,7 +11,7 @@ class OrderTrackingController extends Controller
     private const CONTACT = [
         'phone' => '+52 33 4324 9116',
         'phone_link' => 'tel:+523343249116',
-        'email' => 'contacto@ion3d.com',
+        'email' => 'contacto@nodo.com',
         'whatsapp' => '5213343249116',
     ];
 
@@ -50,10 +50,12 @@ class OrderTrackingController extends Controller
                         }
                     }
                 })
-                ->latest()
-                ->take(10)
-                ->get()
-                ->map(fn (OnlineOrder $order) => $this->trackingPayload($order));
+                ->latest('created_at')
+                ->orderByDesc('id')
+                ->paginate(10)
+                ->withQueryString();
+
+            $orders->through(fn (OnlineOrder $order) => $this->trackingPayload($order));
         }
 
         return Inertia::render('Tracking/Index', [

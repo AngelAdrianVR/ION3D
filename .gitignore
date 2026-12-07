@@ -15,8 +15,10 @@
 /node_modules
 /public/build
 /public/hot
+/public/hot.dev-https
 /public/storage
 /storage/*.key
+/storage/dev-certs
 /storage/pail
 /vendor
 Homestead.json

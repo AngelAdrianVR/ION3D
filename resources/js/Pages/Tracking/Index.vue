@@ -1,12 +1,12 @@
 <script setup>
 import AppLayoutLanding from '@/Layouts/AppLayoutLanding.vue';
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { format } from 'date-fns';
 
 const props = defineProps({
     query: { type: String, default: '' },
-    orders: { type: Array, default: () => [] },
+    orders: { type: [Array, Object], default: () => [] },
     contact: { type: Object, required: true },
 });
 
@@ -43,6 +43,9 @@ const statusIndex = (order) => {
 };
 
 const hasSearched = computed(() => (props.query ?? '').trim() !== '');
+const orderList = computed(() => (Array.isArray(props.orders) ? props.orders : props.orders?.data ?? []));
+const orderTotal = computed(() => (Array.isArray(props.orders) ? props.orders.length : props.orders?.total ?? 0));
+const pagination = computed(() => (Array.isArray(props.orders) ? null : props.orders));
 
 const amount = (value) =>
     new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(value) || 0);
@@ -78,6 +81,8 @@ const whatsappUrl = (order) =>
 
 const mailtoUrl = (order) =>
     `mailto:${props.contact.email}?subject=${encodeURIComponent(`Pedido #${order.folio || ''}`)}`;
+
+const printReceiptUrl = (order) => `${route('checkout.receipt', order.folio)}?inline=1`;
 
 const statusTagClass = (type) => {
     switch (type) {
@@ -142,7 +147,7 @@ const statusTagClass = (type) => {
                 </form>
             </div>
 
-            <div class="max-w-5xl mx-auto px-6 mt-10 space-y-6">
+            <div class="max-w-7xl mx-auto px-6 mt-10 space-y-6">
                 <div v-if="!hasSearched" class="bg-white rounded-3xl border border-slate-100 shadow-sm p-8 md:p-10">
                     <div class="flex flex-col md:flex-row items-start gap-6">
                         <div class="w-14 h-14 rounded-2xl bg-[#2f4b59]/10 text-[#2f4b59] flex items-center justify-center shrink-0">
@@ -173,7 +178,7 @@ const statusTagClass = (type) => {
                     </div>
                 </div>
 
-                <div v-else-if="orders.length === 0" class="bg-white rounded-3xl border border-slate-100 shadow-sm p-10 text-center">
+                <div v-else-if="orderList.length === 0" class="bg-white rounded-3xl border border-slate-100 shadow-sm p-10 text-center">
                     <div class="inline-flex p-4 bg-slate-100 rounded-full text-slate-400 mb-4">
                         <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -188,10 +193,11 @@ const statusTagClass = (type) => {
                 <div v-else class="space-y-6">
                     <div class="flex items-center justify-between gap-4">
                         <h2 class="text-xl font-bold text-slate-800">Resultados</h2>
-                        <span class="text-sm text-slate-400">{{ orders.length }} pedido(s)</span>
+                        <span class="text-sm text-slate-400">{{ orderTotal }} pedido(s)</span>
                     </div>
 
-                    <article v-for="order in orders" :key="order.folio" class="bg-white rounded-3xl border border-slate-100 shadow-lg overflow-hidden">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <article v-for="order in orderList" :key="order.folio" class="bg-white rounded-3xl border border-slate-100 shadow-lg overflow-hidden">
                         <div class="p-6 border-b border-slate-100 flex items-start justify-between gap-4 flex-wrap">
                             <div>
                                 <p class="text-xs uppercase tracking-wider text-slate-400">Folio</p>
@@ -251,7 +257,7 @@ const statusTagClass = (type) => {
                                 Tu pedido está registrado, pero el pago aún no se ha confirmado. En cuanto se reciba, podrás ver el avance de tu compra.
                             </div>
 
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                            <div class="grid grid-cols-1 xl:grid-cols-2 gap-8">
                                 <div>
                                     <h3 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-3">Productos</h3>
                                     <div class="space-y-3">
@@ -284,6 +290,12 @@ const statusTagClass = (type) => {
                                 </div>
                             </div>
 
+                            <div
+                                v-if="['paid', 'pending'].includes(order.status)"
+                                class="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3"
+                            >
+                            </div>
+
                             <div class="border-t border-slate-100 pt-5">
                                 <p class="text-sm font-bold text-slate-700 mb-3">¿Tienes dudas sobre este pedido?</p>
                                 <div class="flex flex-wrap gap-2">
@@ -299,10 +311,60 @@ const statusTagClass = (type) => {
                                         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
                                         WhatsApp
                                     </a>
+                                    <a
+                                        v-if="['paid', 'pending'].includes(order.status)"
+                                        :href="printReceiptUrl(order)"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#2f4b59] text-white text-sm font-semibold transition-colors hover:bg-[#3e6070]"
+                                    >
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z" />
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 12h.01" />
+                                        </svg>
+                                        Imprimir
+                                    </a>
                                 </div>
                             </div>
                         </div>
                     </article>
+                    </div>
+
+                    <nav
+                        v-if="pagination && pagination.last_page > 1"
+                        class="flex items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-white px-5 py-4 shadow-sm"
+                        aria-label="Paginación de pedidos"
+                    >
+                        <Link
+                            v-if="pagination.prev_page_url"
+                            :href="pagination.prev_page_url"
+                            preserve-state
+                            preserve-scroll
+                            class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                        >
+                            Anterior
+                        </Link>
+                        <span v-else class="rounded-xl border border-slate-100 px-4 py-2 text-sm font-semibold text-slate-300">
+                            Anterior
+                        </span>
+
+                        <span class="text-sm font-semibold text-slate-500">
+                            Página {{ pagination.current_page }} de {{ pagination.last_page }}
+                        </span>
+
+                        <Link
+                            v-if="pagination.next_page_url"
+                            :href="pagination.next_page_url"
+                            preserve-state
+                            preserve-scroll
+                            class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50"
+                        >
+                            Siguiente
+                        </Link>
+                        <span v-else class="rounded-xl border border-slate-100 px-4 py-2 text-sm font-semibold text-slate-300">
+                            Siguiente
+                        </span>
+                    </nav>
                 </div>
 
                 <div class="rounded-3xl bg-gradient-to-r from-[#2f4b59] to-[#1f333d] p-6 md:p-8 text-white shadow-xl">

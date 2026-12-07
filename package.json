@@ -4,7 +4,8 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
-        "dev": "vite"
+        "dev": "vite",
+        "dev:https": "node scripts/dev-https.mjs"
     },
     "devDependencies": {
         "@inertiajs/vue3": "^2.0",

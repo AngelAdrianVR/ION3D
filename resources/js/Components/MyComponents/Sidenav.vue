@@ -23,9 +23,9 @@ const can = (permission) => {
 const isCollapsed = ref(false);
 
 const checkScreenSize = () => {
-    // Si la pantalla es menor a 768px (Móvil/Tablet vertical), 
-    // FORZAMOS a que NO esté colapsado.
-    if (window.innerWidth < 768) {
+    // Si la pantalla es menor a 1024px (Tablet / Móvil),
+    // el menú funciona como drawer y NO puede estar colapsado.
+    if (window.innerWidth < 1280) {
         isCollapsed.value = false;
     } else {
         // Si es escritorio, recuperamos la preferencia del usuario
@@ -46,8 +46,8 @@ onUnmounted(() => {
 });
 
 const toggleCollapse = () => {
-    // No permitir colapsar si estamos en móvil (aunque el botón suele estar oculto)
-    if (window.innerWidth < 768) {
+    // No permitir colapsar si estamos en tablet o móvil (aunque el botón suele estar oculto)
+    if (window.innerWidth < 1280) {
         isCollapsed.value = false;
         return;
     }
@@ -180,8 +180,8 @@ const logout = () => {
     <aside 
         class="fixed inset-y-0 left-0 z-50 transition-all duration-300 ease-in-out transform shadow-[0_0_40px_-10px_rgba(0,0,0,0.1)] m-3 md:m-4 rounded-3xl flex flex-col bg-white border border-slate-100"
         :class="[
-            isCollapsed ? 'md:w-24' : 'w-72',
-            isOpen ? 'translate-x-0' : '-translate-x-[120%] md:translate-x-0',
+            isCollapsed ? 'xl:w-24' : 'w-72',
+            isOpen ? 'translate-x-0' : '-translate-x-[120%] xl:translate-x-0',
             'w-72'
         ]"
     >
@@ -199,7 +199,7 @@ const logout = () => {
                 </div>
                 
                 <!-- Texto Logo -->
-                <div :class="isCollapsed ? 'md:hidden' : ''" class="flex flex-col leading-none transition-all duration-300">
+                <div :class="isCollapsed ? 'xl:hidden' : ''" class="flex flex-col leading-none transition-all duration-300">
                     <span class="text-2xl font-bold tracking-tight text-[#2f4b59]">
                         ORION
                         <!-- <span class="text-slate-400">3D</span> -->
@@ -210,7 +210,7 @@ const logout = () => {
             <!-- Botón Colapsar (Solo Desktop) -->
              <button 
                 @click="toggleCollapse" 
-                class="hidden md:flex text-slate-400 hover:text-[#2f4b59] transition-all p-1.5 rounded-full hover:bg-slate-100 border border-transparent hover:border-slate-200"
+                class="hidden xl:flex text-slate-400 hover:text-[#2f4b59] transition-all p-1.5 rounded-full hover:bg-slate-100 border border-transparent hover:border-slate-200"
                 :class="{'rotate-180 mt-2': isCollapsed}"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -219,7 +219,7 @@ const logout = () => {
             </button>
             
             <!-- Botón Cerrar (Solo Móvil) -->
-            <button @click="$emit('closeMobile')" class="md:hidden text-slate-400 hover:text-slate-600 ml-auto">
+            <button @click="$emit('closeMobile')" class="xl:hidden text-slate-400 hover:text-slate-600 ml-auto">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
@@ -241,22 +241,22 @@ const logout = () => {
                     fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                 </svg>
-                <span :class="isCollapsed ? 'md:hidden' : ''" class="font-bold whitespace-nowrap text-sm">
+                <span :class="isCollapsed ? 'xl:hidden' : ''" class="font-bold whitespace-nowrap text-sm">
                     Ver Sitio Web
                 </span>
                 
                 <div v-if="isCollapsed" 
-                        class="hidden md:flex absolute left-full ml-4 px-3 py-2 bg-[#2f4b59] text-white text-sm font-medium rounded-lg shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 translate-x-[-10px] group-hover:translate-x-0 z-50 whitespace-nowrap items-center">
+                        class="hidden xl:flex absolute left-full ml-4 px-3 py-2 bg-[#2f4b59] text-white text-sm font-medium rounded-lg shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 translate-x-[-10px] group-hover:translate-x-0 z-50 whitespace-nowrap items-center">
                     Ver Sitio Web
                     <div class="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 w-2 h-2 bg-[#2f4b59] rotate-45"></div>
                 </div>
             </a>
 
             <!-- Label Sección -->
-            <div :class="isCollapsed ? 'md:hidden' : ''" class="px-3 mb-2 mt-2 text-xs font-bold text-slate-400 uppercase tracking-wider animate-fade-in">
+            <div :class="isCollapsed ? 'xl:hidden' : ''" class="px-3 mb-2 mt-2 text-xs font-bold text-slate-400 uppercase tracking-wider animate-fade-in">
                 Menu Principal
             </div>
-            <div v-if="isCollapsed" class="hidden md:block h-4 border-b border-slate-100 mb-4 mx-2"></div> 
+            <div v-if="isCollapsed" class="hidden xl:block h-4 border-b border-slate-100 mb-4 mx-2"></div>
 
             <!-- ITEMS PRINCIPALES (Loop) -->
             <template v-for="(item, index) in filteredMenuItems" :key="index">
@@ -277,12 +277,12 @@ const logout = () => {
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" :d="item.icon" />
                     </svg>
 
-                    <span :class="isCollapsed ? 'md:hidden' : ''" class="font-medium whitespace-nowrap text-sm">
+                    <span :class="isCollapsed ? 'xl:hidden' : ''" class="font-medium whitespace-nowrap text-sm">
                         {{ item.name }}
                     </span>
                     
                     <div v-if="isCollapsed" 
-                         class="hidden md:flex absolute left-full ml-4 px-3 py-2 bg-[#2f4b59] text-white text-sm font-medium rounded-lg shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 translate-x-[-10px] group-hover:translate-x-0 z-50 whitespace-nowrap items-center">
+                         class="hidden xl:flex absolute left-full ml-4 px-3 py-2 bg-[#2f4b59] text-white text-sm font-medium rounded-lg shadow-xl opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 translate-x-[-10px] group-hover:translate-x-0 z-50 whitespace-nowrap items-center">
                         {{ item.name }}
                         <div class="absolute left-0 top-1/2 -translate-x-1 -translate-y-1/2 w-2 h-2 bg-[#2f4b59] rotate-45"></div>
                     </div>
@@ -311,7 +311,7 @@ const logout = () => {
                              <!-- Icono de Tienda/POS -->
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
                         </svg>
-                        <span :class="isCollapsed ? 'md:hidden' : ''" class="font-medium whitespace-nowrap text-sm">Punto de Venta</span>
+                        <span :class="isCollapsed ? 'xl:hidden' : ''" class="font-medium whitespace-nowrap text-sm">Punto de Venta</span>
                     </div>
                 </button>
 
@@ -334,7 +334,7 @@ const logout = () => {
 
                 <!-- Submenú Colapsado (Solo Desktop) -->
                 <div v-if="isCollapsed" 
-                     class="hidden md:block absolute top-0 left-full ml-4 w-48 bg-white rounded-xl shadow-xl border border-slate-100 p-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 translate-x-[-10px] group-hover:translate-x-0 z-50">
+                     class="hidden xl:block absolute top-0 left-full ml-4 w-48 bg-white rounded-xl shadow-xl border border-slate-100 p-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 translate-x-[-10px] group-hover:translate-x-0 z-50">
                     <div class="px-3 py-2 text-xs font-bold text-slate-400 uppercase border-b border-slate-100 mb-1">
                         Punto de Venta
                     </div>
@@ -382,7 +382,7 @@ const logout = () => {
                              fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
                         </svg>
-                        <span :class="isCollapsed ? 'md:hidden' : ''" class="font-medium whitespace-nowrap text-sm">Página pública</span>
+                        <span :class="isCollapsed ? 'xl:hidden' : ''" class="font-medium whitespace-nowrap text-sm">Página pública</span>
                     </div>
                 </button>
 
@@ -405,7 +405,7 @@ const logout = () => {
 
                 <!-- Submenú Colapsado -->
                 <div v-if="isCollapsed" 
-                     class="hidden md:block absolute top-0 left-full ml-4 w-48 bg-white rounded-xl shadow-xl border border-slate-100 p-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 translate-x-[-10px] group-hover:translate-x-0 z-50">
+                     class="hidden xl:block absolute top-0 left-full ml-4 w-48 bg-white rounded-xl shadow-xl border border-slate-100 p-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 translate-x-[-10px] group-hover:translate-x-0 z-50">
                     <div class="px-3 py-2 text-xs font-bold text-slate-400 uppercase border-b border-slate-100 mb-1">
                         Gestión Web
                     </div>
@@ -450,7 +450,7 @@ const logout = () => {
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                         </svg>
-                        <span :class="isCollapsed ? 'md:hidden' : ''" class="font-medium whitespace-nowrap text-sm">Configuración</span>
+                        <span :class="isCollapsed ? 'xl:hidden' : ''" class="font-medium whitespace-nowrap text-sm">Configuración</span>
                     </div>
                 </button>
 
@@ -473,7 +473,7 @@ const logout = () => {
 
                 <!-- Submenú Configuración Colapsado -->
                 <div v-if="isCollapsed" 
-                     class="hidden md:block absolute top-0 left-full ml-4 w-48 bg-white rounded-xl shadow-xl border border-slate-100 p-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 translate-x-[-10px] group-hover:translate-x-0 z-50">
+                     class="hidden xl:block absolute top-0 left-full ml-4 w-48 bg-white rounded-xl shadow-xl border border-slate-100 p-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 translate-x-[-10px] group-hover:translate-x-0 z-50">
                     <div class="px-3 py-2 text-xs font-bold text-slate-400 uppercase border-b border-slate-100 mb-1">
                         Configuración
                     </div>
@@ -510,19 +510,19 @@ const logout = () => {
                      <div class="absolute bottom-0 right-0 w-3 h-3 bg-green-500 border-2 border-white rounded-full"></div>
                 </div>
 
-                <div :class="isCollapsed ? 'md:hidden' : ''" class="flex-1 min-w-0 overflow-hidden text-left">
+                <div :class="isCollapsed ? 'xl:hidden' : ''" class="flex-1 min-w-0 overflow-hidden text-left">
                     <p class="text-sm font-bold text-slate-700 truncate group-hover:text-[#2f4b59]">{{ user.name }}</p>
                     <p class="text-xs text-slate-400 truncate">Ver Perfil</p>
                 </div>
                 
-                <div :class="isCollapsed ? 'md:hidden' : ''">
+                <div :class="isCollapsed ? 'xl:hidden' : ''">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-slate-300 group-hover:text-[#2f4b59] group-hover:translate-x-1 transition-all" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
                     </svg>
                 </div>
             </Link>
 
-            <div :class="isCollapsed ? 'md:hidden' : ''" class="mt-2">
+            <div :class="isCollapsed ? 'xl:hidden' : ''" class="mt-2">
                  <form @submit.prevent="logout">
                     <button type="submit" class="w-full flex items-center justify-center gap-2 p-2.5 text-xs font-bold text-slate-400 hover:text-white hover:bg-gradient-to-r hover:from-red-500 hover:to-red-600 rounded-xl transition-all uppercase tracking-wider shadow-sm hover:shadow-red-200">
                         <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -533,7 +533,7 @@ const logout = () => {
                 </form>
             </div>
 
-             <div v-if="isCollapsed" class="hidden md:block mt-2">
+             <div v-if="isCollapsed" class="hidden xl:block mt-2">
                 <form @submit.prevent="logout" class="flex justify-center">
                    <button type="submit" class="flex items-center justify-center w-8 h-8 rounded-full text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all" title="Cerrar Sesión">
                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

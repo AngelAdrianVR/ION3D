@@ -299,7 +299,17 @@ const currentFulfillmentIndex = computed(() => {
                         </div>
                     </div>
 
-                    <div class="px-6 md:px-8 pb-8 flex flex-col sm:flex-row gap-3 justify-center">
+                    <div class="px-6 md:px-8 pb-8 flex flex-col sm:flex-row flex-wrap gap-3 justify-center">
+                        <a
+                            v-if="order.status === 'paid'"
+                            :href="route('checkout.receipt', order.folio || order.reference)"
+                            class="group inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#00b1ea] to-[#009ee3] text-white font-bold shadow-lg shadow-[#009ee3]/25 hover:shadow-xl hover:shadow-[#009ee3]/35 hover:-translate-y-0.5 transition-all"
+                        >
+                            <svg class="w-5 h-5 transition-transform group-hover:translate-y-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3" />
+                            </svg>
+                            Descargar comprobante
+                        </a>
                         <Link href="/productos" class="px-6 py-3 rounded-xl bg-[#2f4b59] text-white font-bold text-center hover:bg-[#3e6070] transition-colors">
                             Seguir comprando
                         </Link>

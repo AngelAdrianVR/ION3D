@@ -96,6 +96,7 @@ class OnlineOrderController extends Controller
             'status' => $order->status,
             'is_test' => (bool) $order->is_test,
             'payment_method' => $order->payment_method,
+            'mp_order_id' => $order->mp_order_id,
             'mp_payment_id' => $order->mp_payment_id,
             'fulfillment_status' => $order->fulfillment_status,
             'fulfillment_status_label' => $order->fulfillmentStatusLabel(),
