@@ -2,10 +2,13 @@
 import AppLayoutLanding from '@/Layouts/AppLayoutLanding.vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import { createDiscreteApi } from 'naive-ui';
 import { useCart } from '@/Composables/useCart';
 
 const page = usePage();
 const onlinePaymentsEnabled = computed(() => !!page.props.onlinePaymentsEnabled);
+
+const { dialog } = createDiscreteApi(['dialog']);
 
 const { items, itemCount, subtotal, total, updateQuantity, removeItem, clearCart } = useCart();
 
@@ -15,6 +18,18 @@ const formatCurrency = (amount) =>
 const goToCheckout = () => {
     if (items.value.length === 0 || !onlinePaymentsEnabled.value) return;
     router.visit('/checkout');
+};
+
+const confirmClearCart = () => {
+    if (items.value.length === 0) return;
+
+    dialog.warning({
+        title: 'Vaciar carrito',
+        content: '¿Seguro que deseas quitar todos los productos del carrito? Esta acción no se puede deshacer.',
+        positiveText: 'Sí, vaciar carrito',
+        negativeText: 'Cancelar',
+        onPositiveClick: () => clearCart(),
+    });
 };
 </script>
 
@@ -99,7 +114,7 @@ const goToCheckout = () => {
                             <Link href="/productos" class="text-sm font-semibold text-[#2f4b59] hover:text-[#4cc9f0]">
                                 ← Seguir comprando
                             </Link>
-                            <button type="button" class="text-sm font-semibold text-slate-400 hover:text-red-500" @click="clearCart">
+                            <button type="button" class="text-sm font-semibold text-slate-400 hover:text-red-500" @click="confirmClearCart">
                                 Vaciar carrito
                             </button>
                         </div>

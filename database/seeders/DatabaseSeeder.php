@@ -40,6 +40,9 @@ class DatabaseSeeder extends Seeder
         // Ejecutar el seeder de horas y dias de calendario (citas)
         $this->call(BusinessHourSeeder::class);
 
+        // Tarjetas de prueba de Mercado Pago (Mastercard crédito/débito)
+        $this->call(MpTestCardSeeder::class);
+
         // Crear Caja Registradora Principal
         CashRegister::create([
             'name' => 'Caja Principal',

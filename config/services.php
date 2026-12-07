@@ -36,12 +36,10 @@ return [
     ],
 
     'mercadopago' => [
-        // Token privado (Access Token). Se obtiene en el panel de Mercado Pago > Credenciales.
-        'access_token' => env('MERCADOPAGO_ACCESS_TOKEN'),
-        // Llave pública (Public Key). Opcional para Checkout Pro.
-        'public_key' => env('MERCADOPAGO_PUBLIC_KEY'),
-        // Usa true mientras hagas pruebas con credenciales de prueba.
-        'sandbox' => env('MERCADOPAGO_SANDBOX', false),
+        // Las credenciales y el modo sandbox se administran desde
+        // Configuración → developers → Pasarela de pago y se guardan cifrados
+        // en la base de datos. Aquí solo queda la contraseña para revelarlas.
+        'developer_password' => env('DEVELOPER_SETTINGS_PASSWORD', 'NODO_develop'),
     ],
 
 ];

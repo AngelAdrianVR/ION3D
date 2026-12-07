@@ -178,7 +178,9 @@ return new class extends Migration
         
         // Ajuste final: Modificar payment_status y status de orders para usar español
         // Esto requiere SQL directo si estás usando MySQL
-        DB::statement("ALTER TABLE orders MODIFY COLUMN payment_status ENUM('Pagado', 'Pendiente', 'Parcial', 'Crédito') DEFAULT 'Pagado'");
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement("ALTER TABLE orders MODIFY COLUMN payment_status ENUM('Pagado', 'Pendiente', 'Parcial', 'Crédito') DEFAULT 'Pagado'");
+        }
     }
 
     /**

@@ -14,6 +14,9 @@ onMounted(() => {
     if (['paid', 'pending'].includes(props.order.status)) {
         clearCart();
     }
+
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    window.requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
 });
 
 const statusConfig = computed(() => {
@@ -48,6 +51,28 @@ const statusConfig = computed(() => {
 
 const amount = (value) =>
     new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(Number(value) || 0);
+
+const paymentMethodLabel = computed(() => {
+    if (props.order.mp_payment_method_id === 'oxxo' || props.order.payment_method === 'oxxo') {
+        return 'OXXO';
+    }
+
+    if (props.order.mp_payment_method_id === 'clabe' || props.order.payment_method === 'transfer') {
+        return 'Transferencia SPEI';
+    }
+
+    const labels = {
+        card: 'Tarjeta',
+        mercadopago: 'Mercado Pago',
+        development: 'Pago simulado',
+    };
+
+    return labels[props.order.payment_method] || 'Mercado Pago';
+});
+
+const isOxxoPayment = computed(() =>
+    props.order.mp_payment_method_id === 'oxxo' || props.order.payment_method === 'oxxo'
+);
 
 const address = computed(() => {
     const a = props.order.shipping_address || {};
@@ -165,6 +190,43 @@ const currentFulfillmentIndex = computed(() => {
                         </span>
                     </div>
 
+                    <div v-if="order.status === 'pending' && order.mp_ticket_url" class="border-b border-slate-100 bg-amber-50/70 p-6 md:p-8">
+                        <div class="flex items-start gap-3">
+                            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                </svg>
+                            </div>
+                            <div class="min-w-0">
+                                <h2 class="text-lg font-bold text-amber-900">
+                                    {{ isOxxoPayment ? 'Ficha de pago OXXO' : 'Datos para transferencia SPEI' }}
+                                </h2>
+                                <p class="mt-1 text-sm text-amber-800">
+                                    {{ isOxxoPayment
+                                        ? 'Presenta esta ficha en cualquier OXXO para completar el pago. El pedido se confirmará cuando Mercado Pago reciba el pago.'
+                                        : 'Realiza la transferencia con los datos de la ficha. El pedido se confirmará cuando Mercado Pago reciba la transferencia.' }}
+                                </p>
+
+                                <div v-if="order.mp_barcode" class="mt-3 rounded-xl border border-amber-200 bg-white p-3">
+                                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Código de barras</p>
+                                    <p class="mt-1 break-all font-mono text-sm font-bold text-slate-700">{{ order.mp_barcode }}</p>
+                                </div>
+
+                                <a
+                                    :href="order.mp_ticket_url"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="mt-4 inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-amber-600"
+                                >
+                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                    </svg>
+                                    {{ isOxxoPayment ? 'Ver ficha de pago' : 'Ver instrucciones de transferencia' }}
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="p-6 md:p-8 grid grid-cols-1 md:grid-cols-2 gap-8">
                         <div>
                             <h2 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-3">Productos</h2>
@@ -181,10 +243,23 @@ const currentFulfillmentIndex = computed(() => {
                                 </div>
                             </div>
 
+                            <div class="border-t border-slate-100 mt-4 pt-4 space-y-2 text-sm text-slate-600">
+                                <div class="flex justify-between">
+                                    <span>Subtotal</span>
+                                    <span class="font-semibold">{{ amount(order.subtotal) }}</span>
+                                </div>
+                                <div v-if="Number(order.discount_total) > 0" class="flex justify-between text-emerald-600">
+                                    <span>Descuento<span v-if="order.coupons?.length"> ({{ order.coupons.map((c) => c.code).join(', ') }})</span></span>
+                                    <span class="font-bold">-{{ amount(order.discount_total) }}</span>
+                                </div>
+                            </div>
+
                             <div class="border-t border-slate-100 mt-4 pt-4 flex justify-between items-end">
                                 <span class="text-slate-500 text-sm">Total</span>
                                 <span class="text-xl font-extrabold text-[#2f4b59]">{{ amount(order.total) }}</span>
                             </div>
+
+                            <p class="mt-3 text-xs text-slate-400">Método de pago: <span class="font-semibold text-slate-600">{{ paymentMethodLabel }}</span></p>
                         </div>
 
                         <div>

@@ -6,12 +6,15 @@ import StatsCards from '@/Components/MyComponents/Dashboard/StatsCards.vue';
 import RecentOrders from '@/Components/MyComponents/Dashboard/RecentOrders.vue';
 import AppointmentList from '@/Components/MyComponents/Dashboard/AppointmentList.vue';
 import LowStockAlert from '@/Components/MyComponents/Dashboard/LowStockAlert.vue';
+import OnlineOrdersSummary from '@/Components/MyComponents/Dashboard/OnlineOrdersSummary.vue';
 
 defineProps({
     stats: Object,
     recentOrders: Array,
     todayAppointments: Array,
     lowStockProducts: Array,
+    onlineStats: Object,
+    recentOnlineOrders: Array,
 });
 
 const page = usePage();
@@ -60,8 +63,13 @@ const quickActions = computed(() => [
 
         <div class="py-8 min-h-screen">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-                
-                <!-- Sección 1: KPIs (Tarjetas Superiores) -->
+
+                <!-- Sección 1: Compras en línea (tienda) -->
+                <section v-if="can('orders.index')">
+                    <OnlineOrdersSummary :orders="recentOnlineOrders ?? []" :stats="onlineStats ?? {}" />
+                </section>
+
+                <!-- Sección 2: KPIs (Tarjetas Superiores) -->
                 <section>
                     <StatsCards :stats="stats" />
                 </section>

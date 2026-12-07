@@ -19,9 +19,21 @@ class OnlineOrderController extends Controller
             ->paginate(15)
             ->through(fn (OnlineOrder $order) => $this->orderPayload($order));
 
+        $initialOrderId = $request->integer('order') ?: null;
+
+        if ($initialOrderId && ! $orders->getCollection()->contains('id', $initialOrderId)) {
+            $highlighted = OnlineOrder::with(['items', 'statusUpdatedBy'])->find($initialOrderId);
+
+            if ($highlighted) {
+                $orders->setCollection(
+                    collect([$this->orderPayload($highlighted)])->concat($orders->getCollection())
+                );
+            }
+        }
+
         return Inertia::render('OnlineOrders/Index', [
             'orders' => $orders,
-            'initialOrderId' => $request->integer('order') ?: null,
+            'initialOrderId' => $initialOrderId,
         ]);
     }
 

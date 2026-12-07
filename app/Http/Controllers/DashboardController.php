@@ -2,14 +2,13 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Inertia\Inertia;
-use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
-use App\Models\Order;
 use App\Models\Appointment;
-use App\Models\Product;
 use App\Models\Client;
+use App\Models\OnlineOrder;
+use App\Models\Order;
+use App\Models\Product;
+use Carbon\Carbon;
+use Inertia\Inertia;
 
 class DashboardController extends Controller
 {
@@ -23,7 +22,7 @@ class DashboardController extends Controller
             'daily_sales' => Order::whereDate('sold_at', $today)
                 ->where('payment_status', '!=', 'Cancelada') // Asumiendo que agregaste estado o filtras por payment_status
                 ->sum('total_amount'),
-            
+
             'monthly_sales' => Order::whereDate('sold_at', '>=', $startOfMonth)
                 ->sum('total_amount'),
 
@@ -70,11 +69,41 @@ class DashboardController extends Controller
             ->take(5)
             ->get(['id', 'name', 'stock_quantity', 'alert_threshold']);
 
+        // 5. Compras en línea (tienda)
+        $onlineStats = [
+            'orders_today' => OnlineOrder::whereDate('created_at', $today)->count(),
+            'pending_payment' => OnlineOrder::where('status', 'pending')->count(),
+            'paid_today' => (float) OnlineOrder::where('status', 'paid')
+                ->whereDate('paid_at', $today)
+                ->sum('total'),
+            'paid_month' => (float) OnlineOrder::where('status', 'paid')
+                ->whereDate('paid_at', '>=', $startOfMonth)
+                ->sum('total'),
+        ];
+
+        $recentOnlineOrders = OnlineOrder::query()
+            ->latest('created_at')
+            ->take(5)
+            ->get(['id', 'folio', 'reference', 'customer_name', 'total', 'status', 'is_test', 'created_at', 'paid_at'])
+            ->map(fn (OnlineOrder $order) => [
+                'id' => $order->id,
+                'folio' => $order->folio,
+                'reference' => $order->reference,
+                'customer_name' => $order->customer_name,
+                'total' => (float) $order->total,
+                'status' => $order->status,
+                'is_test' => (bool) $order->is_test,
+                'created_at' => $order->created_at?->toIso8601String(),
+                'paid_at' => $order->paid_at?->toIso8601String(),
+            ]);
+
         return Inertia::render('Dashboard/Index', [
             'stats' => $stats,
             'recentOrders' => $recentOrders,
             'todayAppointments' => $todayAppointments,
             'lowStockProducts' => $lowStockProducts,
+            'onlineStats' => $onlineStats,
+            'recentOnlineOrders' => $recentOnlineOrders,
         ]);
     }
 }
