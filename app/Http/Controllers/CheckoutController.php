@@ -8,8 +8,10 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Services\CouponService;
 use App\Services\MercadoPagoService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -35,6 +37,7 @@ class CheckoutController extends Controller
             'configurationError' => $gatewayEnabled ? $mercadoPagoService->configurationError() : null,
             'gatewayEnabled' => $gatewayEnabled,
             'sandbox' => $sandbox,
+            'publicKey' => $sandbox ? $mercadoPagoService->publicKey() : null,
             'minimumAmount' => MercadoPagoService::MINIMUM_AMOUNT,
             'maxCoupons' => $couponService->maxPerSale(),
             'testCardsEnabled' => $testCardsEnabled,
@@ -53,10 +56,8 @@ class CheckoutController extends Controller
     /**
      * Registra el pedido y procesa el pago.
      *
-     * En sandbox se usa Checkout API (tarjeta, OXXO y transferencia) para que
-     * las tarjetas de prueba puedan llenar el formulario. En producción se
-     * delega a Checkout Pro, donde Mercado Pago captura la tarjeta y gestiona
-     * las tarjetas guardadas con su propia verificación.
+     * En sandbox se usa Checkout API y se tokenizan las tarjetas en el navegador
+     * con la Public Key. En producción se delega a Checkout Pro.
      */
     public function store(Request $request, MercadoPagoService $mercadoPago)
     {
@@ -109,28 +110,12 @@ class CheckoutController extends Controller
 
         if ($gatewayEnabled && $sandbox && $data['payment_method'] === 'card') {
             $card = $request->validate([
-                'card_number' => ['required', 'string', 'regex:/^[0-9\s\-]{13,23}$/'],
-                'card_holder' => 'required|string|max:80',
-                'card_expiration_month' => 'required|integer|between:1,12',
-                'card_expiration_year' => 'required|integer|between:0,2100',
-                'card_security_code' => ['required', 'string', 'regex:/^[0-9]{3,4}$/'],
-                'card_type' => 'required|in:credit,debit',
+                'card_token' => 'required|string|max:256',
+                'payment_method_id' => 'required|in:visa,master,amex,debvisa,debmaster',
                 'installments' => 'nullable|integer|between:1,12',
             ]);
 
-            $card['card_number'] = preg_replace('/\D+/', '', $card['card_number']);
-            $card['security_code'] = $card['card_security_code'];
-            $card['expiration_month'] = (int) $card['card_expiration_month'];
-            $card['expiration_year'] = (int) $card['card_expiration_year'] < 100
-                ? 2000 + (int) $card['card_expiration_year']
-                : (int) $card['card_expiration_year'];
             $card['installments'] = (int) ($card['installments'] ?? 1);
-
-            if ($mercadoPago->brandFromNumber($card['card_number']) === null) {
-                throw ValidationException::withMessages([
-                    'card_number' => 'La marca de la tarjeta no está soportada. Usa Visa, Mastercard o American Express.',
-                ]);
-            }
         }
 
         $requestedItems = collect($data['items'])->keyBy('id');
@@ -235,7 +220,12 @@ class CheckoutController extends Controller
         if ($sandbox) {
             try {
                 $payment = match ($data['payment_method']) {
-                    'card' => $mercadoPago->createCardPayment($order, $card, $card['installments']),
+                    'card' => $mercadoPago->createCardPayment(
+                        $order,
+                        $card['card_token'],
+                        $card['payment_method_id'],
+                        $card['installments']
+                    ),
                     'oxxo' => $mercadoPago->createOxxoPayment($order),
                     'transfer' => $mercadoPago->createTransferPayment($order),
                 };
@@ -250,6 +240,7 @@ class CheckoutController extends Controller
 
             $order->update([
                 'payment_method' => $data['payment_method'],
+                'mp_order_id' => $payment['order_id'] ?? null,
                 'mp_payment_method_id' => $payment['payment_method_id'] ?? null,
                 'mp_payment_status_detail' => $payment['status_detail'] ?? null,
                 'mp_ticket_url' => $payment['transaction_details']['external_resource_url'] ?? null,
@@ -286,29 +277,66 @@ class CheckoutController extends Controller
             ->orWhere('reference', $reference)
             ->firstOrFail();
 
-        $paymentId = $request->input('payment_id') ?? $request->input('collection_id');
+        $payment = null;
 
-        if (! $paymentId && $order->mp_payment_id && $order->status === 'pending') {
-            $paymentId = $order->mp_payment_id;
+        if ($order->mp_order_id && $order->status === 'pending' && $mercadoPago->isConfigured()) {
+            $payment = $mercadoPago->getOrder($order->mp_order_id);
+        } else {
+            $paymentId = $request->input('payment_id') ?? $request->input('collection_id');
+
+            if (! $paymentId && $order->mp_payment_id && $order->status === 'pending') {
+                $paymentId = $order->mp_payment_id;
+            }
+
+            if ($paymentId && $mercadoPago->isConfigured()) {
+                $payment = $mercadoPago->getPayment($paymentId);
+            }
         }
 
-        if ($paymentId && $mercadoPago->isConfigured()) {
-            $payment = $mercadoPago->getPayment($paymentId);
+        if ($payment && ($payment['external_reference'] ?? null) === $order->reference) {
+            $order->update([
+                'mp_payment_status_detail' => $payment['status_detail'] ?? $order->mp_payment_status_detail,
+                'mp_ticket_url' => $payment['transaction_details']['external_resource_url'] ?? $order->mp_ticket_url,
+            ]);
 
-            if ($payment && ($payment['external_reference'] ?? null) === $order->reference) {
-                $order->update([
-                    'mp_payment_status_detail' => $payment['status_detail'] ?? $order->mp_payment_status_detail,
-                    'mp_ticket_url' => $payment['transaction_details']['external_resource_url'] ?? $order->mp_ticket_url,
-                ]);
-
-                $mercadoPago->applyPaymentStatus($order, $payment);
-                $order->refresh();
-            }
+            $mercadoPago->applyPaymentStatus($order, $payment);
+            $order->refresh();
         }
 
         return Inertia::render('Checkout/Result', [
             'order' => $this->orderPayload($order),
         ]);
+    }
+
+    /**
+     * Descarga el comprobante de pago del pedido en formato PDF.
+     */
+    public function receipt(string $reference)
+    {
+        $order = OnlineOrder::with('items')
+            ->where('folio', $reference)
+            ->orWhere('reference', $reference)
+            ->firstOrFail();
+
+        $pdf = Pdf::loadView('receipts.online-order', [
+            'order' => $order,
+            'logo' => str_replace('\\', '/', public_path('images/orion-logo-cromo.jpg')),
+            'watermark' => str_replace('\\', '/', public_path('images/orion-logo-watermark.jpg')),
+            'itemImages' => $order->items->mapWithKeys(fn ($item) => [
+                $item->id => $this->receiptImageData($item->image_url),
+            ]),
+            'status' => $this->receiptStatus($order->status),
+            'paymentMethod' => $this->paymentMethodLabel($order),
+            'address' => $this->shippingAddressText($order->shipping_address),
+            'issuedAt' => ($order->created_at ?? now())->format('d/m/Y H:i'),
+            'paidAt' => $order->paid_at?->format('d/m/Y H:i') ?? 'Pendiente',
+        ])->setPaper('a4');
+
+        $fileName = 'comprobante-'.$order->folio.'.pdf';
+
+        return request()->boolean('inline')
+            ? $pdf->stream($fileName)
+            : $pdf->download($fileName);
     }
 
     /**
@@ -344,6 +372,79 @@ class CheckoutController extends Controller
             'total' => $result['total'],
             'minimum_error' => $minimumError,
         ]);
+    }
+
+    private function receiptStatus(string $status): array
+    {
+        return match ($status) {
+            'paid' => ['label' => 'PAGADO', 'color' => '#0f9d58', 'bg' => '#e9f9f0', 'border' => '#b7ebcc'],
+            'pending' => ['label' => 'PAGO PENDIENTE', 'color' => '#b45309', 'bg' => '#fff7e6', 'border' => '#fde68a'],
+            'failed' => ['label' => 'PAGO RECHAZADO', 'color' => '#dc2626', 'bg' => '#fef2f2', 'border' => '#fecaca'],
+            'cancelled' => ['label' => 'CANCELADO', 'color' => '#dc2626', 'bg' => '#fef2f2', 'border' => '#fecaca'],
+            default => ['label' => mb_strtoupper($status), 'color' => '#475569', 'bg' => '#f1f5f9', 'border' => '#e2e8f0'],
+        };
+    }
+
+    private function receiptImageData(?string $imageUrl): ?string
+    {
+        $path = $imageUrl ? parse_url($imageUrl, PHP_URL_PATH) : null;
+
+        if (! is_string($path) || ! str_starts_with($path, '/storage/')) {
+            return null;
+        }
+
+        $relativePath = rawurldecode(substr($path, strlen('/storage/')));
+        $segments = explode('/', str_replace('\\', '/', $relativePath));
+
+        if ($relativePath === '' || in_array('..', $segments, true) || in_array('.', $segments, true)) {
+            return null;
+        }
+
+        $disk = Storage::disk('public');
+
+        if (! $disk->exists($relativePath) || $disk->size($relativePath) > 5 * 1024 * 1024) {
+            return null;
+        }
+
+        $mimeType = $disk->mimeType($relativePath);
+
+        if (! in_array($mimeType, ['image/jpeg', 'image/png', 'image/gif'], true)) {
+            return null;
+        }
+
+        return 'data:'.$mimeType.';base64,'.base64_encode($disk->get($relativePath));
+    }
+
+    private function paymentMethodLabel(OnlineOrder $order): string
+    {
+        if ($order->mp_payment_method_id === 'oxxo' || $order->payment_method === 'oxxo') {
+            return 'OXXO';
+        }
+
+        if ($order->mp_payment_method_id === 'clabe' || $order->payment_method === 'transfer') {
+            return 'Transferencia SPEI';
+        }
+
+        return match ($order->payment_method) {
+            'card' => 'Tarjeta',
+            'development' => 'Pago simulado',
+            default => 'Mercado Pago',
+        };
+    }
+
+    private function shippingAddressText(?array $address): string
+    {
+        if (! $address) {
+            return '';
+        }
+
+        return collect([
+            trim(implode(' ', array_filter([$address['street'] ?? null, $address['exterior_number'] ?? null]))),
+            ! empty($address['interior_number']) ? 'Int. '.$address['interior_number'] : null,
+            $address['colonia'] ?? null,
+            trim(implode(', ', array_filter([$address['city'] ?? null, $address['state'] ?? null]))),
+            ! empty($address['postal_code']) ? 'C.P. '.$address['postal_code'] : null,
+        ])->filter()->implode(', ');
     }
 
     private function orderPayload(OnlineOrder $order): array

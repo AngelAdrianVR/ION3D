@@ -16,9 +16,12 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // El proxy HTTPS local (scripts/dev-https.mjs) corre en loopback.
+        $middleware->trustProxies(at: ['127.0.0.1', '::1']);
+
         // Aplica a TODAS las rutas web (Recomendado para mayor seguridad)
         $middleware->appendToGroup('web', EnsureUserIsActive::class);
-        
+
         $middleware->web(append: [
             \App\Http\Middleware\HandleInertiaRequests::class,
             \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,

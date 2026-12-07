@@ -4,8 +4,9 @@ import { Head, useForm, router, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { 
     NCard, NButton, NIcon, NTag, NDataTable, NModal, NForm, NFormItem, NInput, NGrid, NGi, 
-    NTabs, NTabPane, NSwitch, NSpace, NDivider, createDiscreteApi, NTimePicker, NDatePicker, NPopconfirm, NAlert
+    NTabs, NTabPane, NSwitch, NSpace, NDivider, NTimePicker, NDatePicker, NPopconfirm, NAlert
 } from 'naive-ui';
+import { notification } from '@/Composables/useTimedNotification';
 import { 
     CalendarOutline, TimeOutline, SaveOutline, AddOutline, TrashOutline, 
     AlertCircleOutline, CalendarNumberOutline 
@@ -21,8 +22,6 @@ const props = defineProps({
 // 1. OBTENER PAGE PROPS Y HELPER DE PERMISOS
 const page = usePage();
 const can = (permission) => page.props.auth?.permissions?.includes(permission);
-
-const { notification } = createDiscreteApi(['notification']);
 
 // --- PESTAÑA 1: HORARIOS SEMANALES ---
 const daysMap = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -42,8 +41,8 @@ const submitHours = () => {
     if (!can('calendar.manage')) return;
 
     formHours.put(route('business-hours.update'), {
-        onSuccess: () => notification.success({ content: 'Horarios actualizados correctamente', duration: 3000 }),
-        onError: () => notification.error({ content: 'Error al guardar horarios', duration: 3000 })
+        onSuccess: () => notification.success({ content: 'Horarios actualizados correctamente' }),
+        onError: () => notification.error({ content: 'Error al guardar horarios' })
     });
 };
 
@@ -112,10 +111,10 @@ const submitException = () => {
     formException.post(route('availability-exceptions.store'), {
         onSuccess: () => {
             showExceptionModal.value = false;
-            notification.success({ content: 'Día especial agregado', duration: 3000 });
+            notification.success({ content: 'Día especial agregado' });
             formException.reset();
         },
-        onError: () => notification.error({ content: 'Verifica los datos', duration: 3000 })
+        onError: () => notification.error({ content: 'Verifica los datos' })
     });
 };
 

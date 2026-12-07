@@ -110,13 +110,34 @@ class MercadoPagoSettingsTest extends TestCase
             ], 200),
         ]);
 
-        Setting::setEncrypted('mp_access_token', 'APP_USR-4349955720506836-120615-abcdef-3906280635');
+        Setting::setEncrypted('mp_access_token', 'APP_USR-TEST-ACCOUNT-TOKEN');
+        Setting::setEncrypted('mp_public_key', 'APP_USR-TEST-PUBLIC-KEY');
         Setting::set('mp_sandbox', true);
 
         $service = app(MercadoPagoService::class);
 
         $this->assertTrue($service->hasTestCredentials());
         $this->assertNull($service->configurationError());
+    }
+
+    public function test_sandbox_requires_public_key_for_card_tokenization(): void
+    {
+        Cache::flush();
+        Http::fake([
+            'api.mercadopago.com/users/me*' => Http::response([
+                'nickname' => 'TESTUSER123456789',
+                'email' => 'test_user_123456789@testuser.com',
+                'tags' => ['test_user'],
+            ], 200),
+        ]);
+
+        Setting::setEncrypted('mp_access_token', 'APP_USR-TEST-ACCOUNT-TOKEN');
+        Setting::set('mp_sandbox', true);
+
+        $this->assertStringContainsString(
+            'Public Key de prueba',
+            app(MercadoPagoService::class)->configurationError()
+        );
     }
 
     public function test_same_card_number_can_have_multiple_test_scenarios(): void
@@ -150,34 +171,37 @@ class MercadoPagoSettingsTest extends TestCase
         $this->assertSame(2, MpTestCard::query()->count());
     }
 
-    public function test_credentials_check_reports_live_token_in_sandbox(): void
+    public function test_credentials_check_uses_test_account_in_sandbox_without_card_token_probe(): void
     {
         $user = $this->developer();
 
         Cache::flush();
         Http::fake([
             'api.mercadopago.com/users/me*' => Http::response([
-                'id' => 3906280635,
-                'nickname' => 'TESTUSER6347261980786894230',
-                'email' => 'test_user_6347261980786894230@testuser.com',
+                'id' => 123456789,
+                'nickname' => 'TESTUSER123456789',
+                'email' => 'test_user_123456789@testuser.com',
                 'site_id' => 'MLM',
                 'tags' => ['test_user'],
             ], 200),
             'api.mercadopago.com/v1/card_tokens*' => Http::response(['id' => 'CARD-TOKEN', 'live_mode' => true], 201),
         ]);
 
-        Setting::setEncrypted('mp_access_token', 'APP_USR-4349955720506836-120615-abcdef-3906280635');
+        Setting::setEncrypted('mp_access_token', 'APP_USR-TEST-ACCOUNT-TOKEN');
+        Setting::setEncrypted('mp_public_key', 'APP_USR-TEST-PUBLIC-KEY');
         Setting::set('mp_sandbox', true);
 
         $this->actingAs($user)
             ->postJson(route('settings.gateway.check'))
             ->assertOk()
             ->assertJson([
-                'ok' => false,
-                'live_mode' => true,
+                'ok' => true,
+                'live_mode' => null,
                 'sandbox' => true,
             ])
             ->assertJsonPath('account.is_test', true);
+
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/v1/card_tokens'));
     }
 
     public function test_credentials_check_accepts_test_token_in_sandbox(): void
@@ -197,6 +221,7 @@ class MercadoPagoSettingsTest extends TestCase
         ]);
 
         Setting::setEncrypted('mp_access_token', 'APP_USR-TEST-TOKEN');
+        Setting::setEncrypted('mp_public_key', 'APP_USR-TEST-PUBLIC-KEY');
         Setting::set('mp_sandbox', true);
 
         $this->actingAs($user)
@@ -204,7 +229,7 @@ class MercadoPagoSettingsTest extends TestCase
             ->assertOk()
             ->assertJson([
                 'ok' => true,
-                'live_mode' => false,
+                'live_mode' => null,
             ]);
     }
 

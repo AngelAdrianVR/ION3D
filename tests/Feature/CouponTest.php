@@ -211,13 +211,24 @@ class CouponTest extends TestCase
     public function test_checkout_applies_discount_and_records_usage_when_paid(): void
     {
         Http::fake([
-            'api.mercadopago.com/v1/card_tokens*' => Http::response(['id' => 'CARD-TOKEN-COUPON'], 201),
-            'api.mercadopago.com/v1/payments' => Http::response([
-                'id' => 998877,
-                'status' => 'approved',
+            'api.mercadopago.com/v1/orders' => Http::response([
+                'id' => 'ORD-COUPON-1',
+                'status' => 'processed',
                 'status_detail' => 'accredited',
-                'payment_method_id' => 'master',
-                'payment_type_id' => 'credit_card',
+                'external_reference' => 'REF-COUPON',
+                'total_amount' => '80.00',
+                'transactions' => ['payments' => [[
+                    'id' => 'PAY-COUPON-1',
+                    'amount' => '80.00',
+                    'status' => 'processed',
+                    'status_detail' => 'accredited',
+                    'payment_method' => [
+                        'id' => 'master',
+                        'type' => 'credit_card',
+                        'token' => 'CARD-TOKEN-COUPON',
+                        'installments' => 1,
+                    ],
+                ]]],
             ], 201),
         ]);
 
@@ -250,8 +261,9 @@ class CouponTest extends TestCase
 
         $this->assertSame(1, $coupon->fresh()->usage_count);
 
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/v1/payments')
-            && (float) $request['transaction_amount'] === 80.0);
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/v1/orders')
+            && $request['total_amount'] === '80.00'
+            && $request['transactions']['payments'][0]['amount'] === '80.00');
     }
 
     public function test_checkout_rejects_totals_below_the_minimum_amount(): void
@@ -480,12 +492,8 @@ class CouponTest extends TestCase
     {
         return array_merge([
             'payment_method' => 'card',
-            'card_number' => '5474 9254 3267 0366',
-            'card_holder' => 'APRO',
-            'card_expiration_month' => 11,
-            'card_expiration_year' => 30,
-            'card_security_code' => '123',
-            'card_type' => 'credit',
+            'card_token' => 'CARD-TOKEN-COUPON',
+            'payment_method_id' => 'master',
             'installments' => 1,
         ], $overrides);
     }

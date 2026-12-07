@@ -29,6 +29,9 @@ class MercadoPagoService
     private const ERROR_TRANSLATIONS = [
         'transaction_amount' => 'El monto del pago no es válido. Mercado Pago requiere un monto mínimo de $5.00 MXN.',
         'invalid users involved' => 'El correo del comprador no es válido para pagos de prueba. Usa un correo del entorno de pruebas.',
+        'rejected_by_issuer' => 'El emisor de la tarjeta rechazó el pago. Prueba con otra tarjeta o usa otro método de pago.',
+        'insufficient_amount' => 'La tarjeta no tiene fondos suficientes. Prueba con otra tarjeta.',
+        'processing_error' => 'Mercado Pago no pudo procesar el pago. Intenta de nuevo o usa otro método de pago.',
         'invalid security_code_length' => 'El CVV no tiene la longitud correcta para esta tarjeta.',
         'card token not found' => 'La tarjeta no pudo validarse. Vuelve a intentarlo.',
         'invalid card_number' => 'El número de tarjeta no es válido.',
@@ -36,9 +39,9 @@ class MercadoPagoService
         'not_result_by_params' => 'No se pudo procesar el pago con los datos proporcionados.',
         'invalid payment_method_id' => 'El método de pago seleccionado no está disponible.',
         'internal_error' => 'Mercado Pago tuvo un problema temporal y no pudo procesar la operación. Intenta de nuevo en unos minutos o usa otro método de pago.',
-        'unauthorized use of live credentials' => 'Mercado Pago rechazó la operación porque el Access Token es de producción (live) y el modo sandbox está activo. Copia el Access Token del entorno Prueba en Integraciones → tu aplicación → selector Prueba.',
-        'invalid access token' => 'El Access Token de Mercado Pago no es válido. Vuelve a copiarlo desde Integraciones → tu aplicación sin modificar el prefijo.',
-        'access is unauthorized' => 'El Access Token de Mercado Pago no es válido. Vuelve a copiarlo desde Integraciones → tu aplicación sin modificar el prefijo.',
+        'unauthorized use of live credentials' => 'Mercado Pago rechazó la operación con credenciales live. Verifica que el Access Token sea del selector Prueba y corresponda a la misma aplicación que la Public Key. No cambies APP_USR- por TEST-: modificar el prefijo no convierte el token y puede invalidarlo.',
+        'invalid access token' => 'El Access Token de Mercado Pago no es válido. Vuelve a copiarlo completo desde Integraciones (selector Prueba o Producción) sin modificar el prefijo.',
+        'access is unauthorized' => 'El Access Token de Mercado Pago no es válido. Vuelve a copiarlo completo desde Integraciones (selector Prueba o Producción) sin modificar el prefijo.',
     ];
 
     /**
@@ -87,15 +90,17 @@ class MercadoPagoService
         }
 
         if ($isLegacyTestToken) {
-            return null;
+            return filled($this->publicKey())
+                ? null
+                : 'El sandbox requiere también la Public Key de prueba para tokenizar la tarjeta. Configúrala en la misma aplicación que el Access Token.';
         }
 
         if (! $this->usesTestAccount()) {
-            return 'El modo sandbox requiere un Access Token de prueba. Estas credenciales se copian de Integraciones → tu aplicación → entorno Prueba y pueden empezar con TEST- o APP_USR-; no modifiques el prefijo del token.';
+            return 'El modo sandbox requiere un Access Token de prueba. En Integraciones → selector Prueba copia el token completo; también empieza con APP_USR-, así que no cambies el prefijo.';
         }
 
-        if ($this->credentialIsLive() === true) {
-            return 'El Access Token configurado es de producción (live) y el modo sandbox está activo, por lo que Mercado Pago rechazará los pagos de prueba. Copia el Access Token del entorno Prueba en Integraciones → tu aplicación → selector Prueba.';
+        if (! filled($this->publicKey())) {
+            return 'El sandbox requiere también la Public Key de prueba para tokenizar la tarjeta. Configúrala en la misma aplicación que el Access Token.';
         }
 
         return null;
@@ -120,50 +125,6 @@ class MercadoPagoService
     }
 
     /**
-     * Confirma si la credencial es "live" (producción). Mercado Pago entrega
-     * tokens de prueba nuevos con el mismo prefijo APP_USR que los de
-     * producción, así que la única forma fiable de distinguirlos es crear un
-     * card token de prueba y leer live_mode. Se cachea por token.
-     */
-    public function credentialIsLive(): ?bool
-    {
-        $token = (string) $this->accessToken();
-
-        if ($token === '') {
-            return null;
-        }
-
-        $cacheKey = 'mp-live-mode-'.sha1($token);
-        $cached = Cache::get($cacheKey);
-
-        if (is_bool($cached)) {
-            return $cached;
-        }
-
-        try {
-            $response = Http::withToken($token)->acceptJson()->timeout(15)->post(self::BASE_URL.'/v1/card_tokens', [
-                'card_number' => '5474925432670366',
-                'security_code' => '123',
-                'expiration_month' => 11,
-                'expiration_year' => 2030,
-                'cardholder' => ['name' => 'APRO'],
-            ]);
-        } catch (\Throwable $e) {
-            return null;
-        }
-
-        $liveMode = $response->successful() ? $response->json('live_mode') : null;
-
-        if (! is_bool($liveMode)) {
-            return null;
-        }
-
-        Cache::put($cacheKey, $liveMode, now()->addMinutes(10));
-
-        return $liveMode;
-    }
-
-    /**
      * Diagnóstico de las credenciales guardadas para el panel de desarrollador.
      *
      * @return array{ok: bool, message: string, live_mode: ?bool, sandbox: bool, account: ?array}
@@ -183,7 +144,7 @@ class MercadoPagoService
         }
 
         if (in_array($response->status(), [401, 403], true)) {
-            return $this->credentialReport(false, 'El Access Token no es válido. Cópialo de nuevo desde Integraciones → tu aplicación sin cambiar el prefijo.');
+            return $this->credentialReport(false, 'El Access Token no es válido. Cópialo completo desde Integraciones (selector Prueba o Producción) sin modificar el prefijo.');
         }
 
         $account = $response->successful() && is_array($response->json()) ? $response->json() : null;
@@ -192,42 +153,28 @@ class MercadoPagoService
             return $this->credentialReport(false, 'Mercado Pago no devolvió los datos de la cuenta (HTTP '.$response->status().').');
         }
 
-        $liveMode = $this->credentialIsLive();
-
-        if ($liveMode === true) {
-            $ok = ! $this->isSandbox();
-
-            return $this->credentialReport(
-                $ok,
-                $ok
-                    ? 'Credenciales de producción (live) válidas.'
-                    : 'El Access Token es de producción (live) y el modo sandbox está activo. Copia el token del entorno Prueba en Integraciones.',
-                $liveMode,
-                $account
-            );
-        }
-
-        if ($liveMode === false) {
-            $ok = $this->isSandbox();
-
-            return $this->credentialReport(
-                $ok,
-                $ok
-                    ? 'Credenciales de prueba válidas.'
-                    : 'Las credenciales son de prueba y el modo producción está activo. Activa el sandbox o usa las credenciales reales.',
-                $liveMode,
-                $account
-            );
-        }
-
         $isTestAccount = $this->accountIsTest($account);
+
+        if ($this->isSandbox() && $isTestAccount && ! filled($this->publicKey())) {
+            return $this->credentialReport(
+                false,
+                'El Access Token es de prueba, pero falta la Public Key de prueba para tokenizar tarjetas.',
+                null,
+                $account
+            );
+        }
+
         $ok = $this->isSandbox() ? $isTestAccount : ! $isTestAccount;
 
         return $this->credentialReport(
             $ok,
             $ok
-                ? 'No se pudo confirmar el entorno, pero la cuenta parece corresponder al modo configurado.'
-                : 'No se pudo confirmar el entorno del token. Revisa que sea el del selector correcto.',
+                ? ($isTestAccount
+                    ? 'Credenciales de prueba válidas.'
+                    : 'Credenciales de producción válidas.')
+                : ($isTestAccount
+                    ? 'La cuenta del token es de prueba, pero el sandbox está desactivado. Activa el sandbox para probar.'
+                    : 'La cuenta del token es de producción, pero el sandbox está activado. Copia el Access Token de la cuenta de prueba desde Integraciones.'),
             null,
             $account
         );
@@ -412,12 +359,18 @@ class MercadoPagoService
     }
 
     /**
-     * Consulta un pago directamente en la API de Mercado Pago.
+     * Consulta un pago legacy (Checkout Pro) en la API de Mercado Pago.
      */
     public function getPayment(string|int $paymentId): ?array
     {
         if (! $this->isConfigured()) {
             return null;
+        }
+
+        $paymentId = (string) $paymentId;
+
+        if (str_starts_with($paymentId, 'ORD')) {
+            return $this->getOrder($paymentId);
         }
 
         $response = Http::withToken($this->accessToken())
@@ -429,71 +382,88 @@ class MercadoPagoService
     }
 
     /**
-     * Crea un token de tarjeta usando el Access Token configurado. Se usa
-     * únicamente en el flujo sandbox; en producción el pago se delega a
-     * Checkout Pro para que Mercado Pago capture los datos de la tarjeta.
+     * Consulta una orden de la Orders API y la normaliza al formato legacy.
      */
-    public function createCardToken(array $card): array
+    public function getOrder(string|int $orderId): ?array
     {
+        if (! $this->isConfigured()) {
+            return null;
+        }
+
         $response = Http::withToken($this->accessToken())
             ->acceptJson()
             ->timeout(30)
-            ->post(self::BASE_URL.'/v1/card_tokens', [
-                'card_number' => preg_replace('/\D+/', '', (string) $card['card_number']),
-                'security_code' => (string) $card['security_code'],
-                'expiration_month' => (int) $card['expiration_month'],
-                'expiration_year' => (int) $card['expiration_year'],
-                'cardholder' => [
-                    'name' => trim((string) $card['card_holder']),
-                ],
-            ]);
+            ->get(self::BASE_URL.'/v1/orders/'.$orderId);
 
-        if ($response->failed()) {
-            throw new RuntimeException($this->errorMessage($response, 'No se pudo validar la tarjeta.'));
-        }
-
-        return $response->json();
+        return $response->successful() && is_array($response->json())
+            ? $this->normalizeOrder($response->json())
+            : null;
     }
 
     /**
-     * Crea un pago en Mercado Pago (Checkout API). Se usa para el flujo
+     * Crea una orden en la Orders API de Mercado Pago. Se usa para el flujo
      * sandbox de tarjeta, OXXO y transferencia.
      */
     public function createPayment(OnlineOrder $order, array $payload): array
     {
-        $payload = array_merge([
-            'transaction_amount' => (float) $order->total,
+        $amount = number_format((float) $order->total, 2, '.', '');
+
+        $paymentMethod = array_filter([
+            'id' => $payload['payment_method_id'] ?? null,
+            'type' => $payload['payment_type_id'] ?? null,
+            'token' => $payload['token'] ?? null,
+            'installments' => isset($payload['installments'])
+                ? max(1, min(12, (int) $payload['installments']))
+                : null,
+        ], fn ($value) => $value !== null && $value !== '');
+
+        $orderPayload = [
+            'type' => 'online',
+            'processing_mode' => 'automatic',
+            'total_amount' => $amount,
             'description' => 'Pedido '.$order->folio,
             'external_reference' => $order->reference,
-            'statement_descriptor' => 'NODO 3D',
-            'payer' => $this->payerFor($order),
-        ], $payload);
-
-        if ($this->canReceiveWebhooks()) {
-            $payload['notification_url'] = route('mercadopago.webhook');
-        }
+            'payer' => $payload['payer'] ?? $this->payerFor($order),
+            'transactions' => [
+                'payments' => [[
+                    'amount' => $amount,
+                    'payment_method' => $paymentMethod,
+                ]],
+            ],
+        ];
 
         $response = Http::withToken($this->accessToken())
             ->acceptJson()
             ->timeout(30)
             ->withHeaders(['X-Idempotency-Key' => (string) Str::uuid()])
-            ->post(self::BASE_URL.'/v1/payments', $payload);
+            ->post(self::BASE_URL.'/v1/orders', $orderPayload);
 
         if ($response->failed()) {
             throw new RuntimeException($this->errorMessage($response, 'Mercado Pago rechazó el pago.'));
         }
 
-        return $response->json();
+        $data = $response->json();
+
+        if (! is_array($data)) {
+            throw new RuntimeException('Mercado Pago no devolvió la orden del pago.');
+        }
+
+        return $this->normalizeOrder($data);
     }
 
-    public function createCardPayment(OnlineOrder $order, array $card, int $installments = 1): array
-    {
-        $token = $this->createCardToken($card);
-
+    public function createCardPayment(
+        OnlineOrder $order,
+        string $cardToken,
+        string $paymentMethodId,
+        int $installments = 1
+    ): array {
         return $this->createPayment($order, [
-            'token' => $token['id'],
+            'token' => $cardToken,
             'installments' => max(1, min(12, $installments)),
-            'payment_method_id' => $this->paymentMethodIdFor($card['card_number'], $card['card_type'] ?? 'credit'),
+            'payment_method_id' => $paymentMethodId,
+            'payment_type_id' => in_array($paymentMethodId, ['debvisa', 'debmaster'], true)
+                ? 'debit_card'
+                : 'credit_card',
         ]);
     }
 
@@ -516,42 +486,43 @@ class MercadoPagoService
         ]);
     }
 
-    public function brandFromNumber(string $number): ?string
+    /**
+     * Convierte la respuesta de la Orders API al formato que consume la app.
+     */
+    private function normalizeOrder(array $order): array
     {
-        $digits = preg_replace('/\D+/', '', $number);
+        $payment = $order['transactions']['payments'][0] ?? [];
+        $paymentMethod = $payment['payment_method'] ?? [];
+        $status = (string) ($payment['status'] ?? $order['status'] ?? '');
+        $detail = (string) ($payment['status_detail'] ?? $order['status_detail'] ?? '');
 
-        if (preg_match('/^4/', $digits)) {
-            return 'visa';
-        }
+        $legacyStatus = match ($status) {
+            'processed' => 'approved',
+            'action_required', 'in_process', 'created' => 'pending',
+            'failed' => 'rejected',
+            'canceled', 'cancelled' => 'cancelled',
+            'refunded', 'partially_refunded' => 'refunded',
+            default => $status,
+        };
 
-        if (preg_match('/^3[47]/', $digits)) {
-            return 'amex';
-        }
-
-        if (preg_match('/^5[1-5]/', $digits) || preg_match('/^2(2[2-9]|[3-6]|7[01]|720)/', $digits)) {
-            return 'mastercard';
-        }
-
-        return null;
-    }
-
-    public function paymentMethodIdFor(string $number, string $cardType = 'credit'): string
-    {
-        $brand = $this->brandFromNumber($number);
-
-        if (! $brand) {
-            throw new RuntimeException('La marca de la tarjeta no está soportada. Usa Visa, Mastercard o American Express.');
-        }
-
-        if ($brand === 'amex') {
-            return 'amex';
-        }
-
-        if ($cardType === 'debit') {
-            return $brand === 'visa' ? 'debvisa' : 'debmaster';
-        }
-
-        return $brand === 'mastercard' ? 'master' : 'visa';
+        return [
+            'id' => $payment['id'] ?? null,
+            'order_id' => $order['id'] ?? null,
+            'status' => $legacyStatus,
+            'status_detail' => $detail,
+            'external_reference' => $order['external_reference'] ?? null,
+            'payment_method_id' => $paymentMethod['id'] ?? null,
+            'payment_type_id' => $paymentMethod['type'] ?? null,
+            'transaction_amount' => $payment['amount'] ?? $order['total_amount'] ?? null,
+            'transaction_details' => [
+                'external_resource_url' => $paymentMethod['ticket_url'] ?? null,
+                'barcode' => [
+                    'content' => $paymentMethod['barcode_content'] ?? null,
+                ],
+            ],
+            'date_created' => $order['created_date'] ?? null,
+            'date_approved' => $legacyStatus === 'approved' ? ($order['last_updated_date'] ?? null) : null,
+        ];
     }
 
     private function payerFor(OnlineOrder $order): array
@@ -576,9 +547,14 @@ class MercadoPagoService
 
     private function errorMessage($response, string $fallback): string
     {
-        $cause = (string) $response->json('cause.0.description');
-        $message = (string) ($response->json('message') ?? $response->body());
-        $detail = $cause ?: $message;
+        $detail = (string) (
+            $response->json('cause.0.description')
+            ?? $response->json('errors.0.details.0')
+            ?? $response->json('data.transactions.payments.0.status_detail')
+            ?? $response->json('data.status_detail')
+            ?? $response->json('message')
+            ?? $response->body()
+        );
 
         foreach (self::ERROR_TRANSLATIONS as $needle => $translation) {
             if (stripos($detail, $needle) !== false) {

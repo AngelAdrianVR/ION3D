@@ -5,8 +5,9 @@ import { Head, useForm, router } from '@inertiajs/vue3';
 import AppLayout from '@/Layouts/AppLayout.vue';
 import { 
     NCard, NButton, NIcon, NTag, NDataTable, NModal, NForm, NFormItem, NInput, NGrid, NGi, 
-    NTabs, NTabPane, NSwitch, NSpace, NDivider, NCollapse, NCollapseItem, createDiscreteApi, NPopconfirm, NSelect
+    NTabs, NTabPane, NSwitch, NSpace, NDivider, NCollapse, NCollapseItem, NPopconfirm, NSelect
 } from 'naive-ui';
+import { notification } from '@/Composables/useTimedNotification';
 import { 
     ShieldCheckmarkOutline, AddOutline, CreateOutline, TrashOutline, 
     SettingsOutline, KeyOutline, SaveOutline, CloseOutline
@@ -19,8 +20,6 @@ const props = defineProps({
 });
 
 const { hasPermission } = usePermissions();
-
-const { notification } = createDiscreteApi(['notification']);
 
 // --- ESTADO Y COLUMNAS TABLA ROLES ---
 const showRoleModal = ref(false);
@@ -94,14 +93,14 @@ const submitRole = () => {
         formRole.put(route('roles.update', editingRole.value.id), {
             onSuccess: () => {
                 showRoleModal.value = false;
-                notification.success({ content: 'Rol actualizado correctamente', duration: 3000 });
+                notification.success({ content: 'Rol actualizado correctamente' });
             }
         });
     } else {
         formRole.post(route('roles.store'), {
             onSuccess: () => {
                 showRoleModal.value = false;
-                notification.success({ content: 'Rol creado correctamente', duration: 3000 });
+                notification.success({ content: 'Rol creado correctamente' });
             }
         });
     }
@@ -109,8 +108,8 @@ const submitRole = () => {
 
 const deleteRole = (role) => {
     router.delete(route('roles.destroy', role.id), {
-        onSuccess: () => notification.success({ content: 'Rol eliminado', duration: 3000 }),
-        onError: () => notification.error({ content: 'No se pudo eliminar el rol', duration: 3000 })
+        onSuccess: () => notification.success({ content: 'Rol eliminado' }),
+        onError: () => notification.error({ content: 'No se pudo eliminar el rol' })
     });
 };
 
@@ -168,7 +167,7 @@ const submitPermission = () => {
         formPermission.post(route('permissions.store'), {
             preserveScroll: true,
             onSuccess: () => {
-                notification.success({ content: 'Permiso creado', duration: 3000 });
+                notification.success({ content: 'Permiso creado' });
                 formPermission.reset();
             }
         });

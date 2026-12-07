@@ -41,14 +41,7 @@ class CheckoutPaymentTest extends TestCase
     public function test_sandbox_card_payment_is_approved_and_updates_stock(): void
     {
         Http::fake([
-            'api.mercadopago.com/v1/card_tokens*' => Http::response(['id' => 'CARD-TOKEN-123'], 201),
-            'api.mercadopago.com/v1/payments' => Http::response([
-                'id' => 987654,
-                'status' => 'approved',
-                'status_detail' => 'accredited',
-                'payment_method_id' => 'master',
-                'payment_type_id' => 'credit_card',
-            ], 201),
+            'api.mercadopago.com/v1/orders' => Http::response($this->approvedOrderResponse(), 201),
         ]);
 
         $this->post(route('checkout.store'), [
@@ -59,7 +52,8 @@ class CheckoutPaymentTest extends TestCase
         $order = OnlineOrder::query()->firstOrFail();
 
         $this->assertSame('paid', $order->status);
-        $this->assertSame('987654', $order->mp_payment_id);
+        $this->assertSame('ORD-TEST-123', $order->mp_order_id);
+        $this->assertSame('PAY-TEST-123', $order->mp_payment_id);
         $this->assertSame('card', $order->payment_method);
         $this->assertSame('master', $order->mp_payment_method_id);
         $this->assertTrue($order->is_test);
@@ -73,55 +67,64 @@ class CheckoutPaymentTest extends TestCase
             'quantity' => -1,
         ]);
 
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/v1/card_tokens')
-            && $request['card_number'] === '5474925432670366');
-
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/v1/payments')
-            && $request['token'] === 'CARD-TOKEN-123'
-            && $request['payment_method_id'] === 'master'
-            && (float) $request['transaction_amount'] === 100.0
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/v1/orders')
+            && $request['transactions']['payments'][0]['payment_method']['token'] === 'CARD-TOKEN-123'
+            && $request['transactions']['payments'][0]['payment_method']['id'] === 'master'
+            && $request['transactions']['payments'][0]['payment_method']['type'] === 'credit_card'
+            && ! isset($request['card_number'])
+            && $request['total_amount'] === '100.00'
             && str_ends_with((string) $request['payer']['email'], '@testuser.com'));
+
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/v1/card_tokens'));
     }
 
     public function test_sandbox_debit_card_uses_debit_payment_method(): void
     {
         Http::fake([
-            'api.mercadopago.com/v1/card_tokens*' => Http::response(['id' => 'CARD-TOKEN-DEBIT'], 201),
-            'api.mercadopago.com/v1/payments' => Http::response([
-                'id' => 111222,
-                'status' => 'approved',
-                'status_detail' => 'accredited',
-                'payment_method_id' => 'debmaster',
-                'payment_type_id' => 'debit_card',
-            ], 201),
+            'api.mercadopago.com/v1/orders' => Http::response($this->approvedOrderResponse([
+                'payment' => [
+                    'id' => 'PAY-DEBIT-123',
+                    'payment_method' => [
+                        'id' => 'debmaster',
+                        'type' => 'debit_card',
+                    ],
+                ],
+            ]), 201),
         ]);
 
         $this->post(route('checkout.store'), [
             ...$this->basePayload(),
             ...$this->cardPayload([
-                'card_number' => '5579 0534 6148 2647',
-                'card_security_code' => '1234',
-                'card_type' => 'debit',
+                'payment_method_id' => 'debmaster',
             ]),
         ])->assertRedirect()->assertSessionHasNoErrors();
 
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/v1/payments')
-            && $request['payment_method_id'] === 'debmaster');
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/v1/orders')
+            && $request['transactions']['payments'][0]['payment_method']['id'] === 'debmaster'
+            && $request['transactions']['payments'][0]['payment_method']['type'] === 'debit_card');
     }
 
     public function test_sandbox_oxxo_payment_keeps_order_pending_with_ticket(): void
     {
         Http::fake([
-            'api.mercadopago.com/v1/payments' => Http::response([
-                'id' => 555444,
-                'status' => 'pending',
-                'status_detail' => 'pending_waiting_payment',
-                'payment_method_id' => 'oxxo',
-                'payment_type_id' => 'ticket',
-                'transaction_details' => [
-                    'external_resource_url' => 'https://mercadopago.test/oxxo/555444',
-                    'barcode' => ['content' => '780000006011171038'],
-                ],
+            'api.mercadopago.com/v1/orders' => Http::response([
+                'id' => 'ORD-OXXO-123',
+                'status' => 'action_required',
+                'status_detail' => 'waiting_payment',
+                'external_reference' => 'REF-TEST',
+                'total_amount' => '100.00',
+                'transactions' => ['payments' => [[
+                    'id' => 192768020881,
+                    'amount' => '100.00',
+                    'status' => 'action_required',
+                    'status_detail' => 'waiting_payment',
+                    'payment_method' => [
+                        'id' => 'oxxo',
+                        'type' => 'ticket',
+                        'ticket_url' => 'https://mercadopago.test/oxxo/192768020881',
+                        'barcode_content' => '780000006011171038',
+                    ],
+                ]]],
             ], 201),
         ]);
 
@@ -134,8 +137,9 @@ class CheckoutPaymentTest extends TestCase
 
         $this->assertSame('pending', $order->status);
         $this->assertSame('oxxo', $order->payment_method);
+        $this->assertSame('ORD-OXXO-123', $order->mp_order_id);
         $this->assertSame('oxxo', $order->mp_payment_method_id);
-        $this->assertSame('https://mercadopago.test/oxxo/555444', $order->mp_ticket_url);
+        $this->assertSame('https://mercadopago.test/oxxo/192768020881', $order->mp_ticket_url);
         $this->assertSame('780000006011171038', $order->mp_barcode);
         $this->assertSame(10, $this->product->fresh()->stock_quantity);
     }
@@ -143,15 +147,23 @@ class CheckoutPaymentTest extends TestCase
     public function test_sandbox_transfer_payment_keeps_order_pending_with_ticket(): void
     {
         Http::fake([
-            'api.mercadopago.com/v1/payments' => Http::response([
-                'id' => 666777,
-                'status' => 'pending',
-                'status_detail' => 'pending_waiting_transfer',
-                'payment_method_id' => 'clabe',
-                'payment_type_id' => 'bank_transfer',
-                'transaction_details' => [
-                    'external_resource_url' => 'https://mercadopago.test/transfer/666777',
-                ],
+            'api.mercadopago.com/v1/orders' => Http::response([
+                'id' => 'ORD-SPEI-123',
+                'status' => 'action_required',
+                'status_detail' => 'waiting_transfer',
+                'external_reference' => 'REF-TEST',
+                'total_amount' => '100.00',
+                'transactions' => ['payments' => [[
+                    'id' => 192766816003,
+                    'amount' => '100.00',
+                    'status' => 'action_required',
+                    'status_detail' => 'waiting_transfer',
+                    'payment_method' => [
+                        'id' => 'clabe',
+                        'type' => 'bank_transfer',
+                        'ticket_url' => 'https://mercadopago.test/transfer/192766816003',
+                    ],
+                ]]],
             ], 201),
         ]);
 
@@ -164,23 +176,25 @@ class CheckoutPaymentTest extends TestCase
 
         $this->assertSame('pending', $order->status);
         $this->assertSame('transfer', $order->payment_method);
+        $this->assertSame('ORD-SPEI-123', $order->mp_order_id);
         $this->assertSame('clabe', $order->mp_payment_method_id);
-        $this->assertSame('https://mercadopago.test/transfer/666777', $order->mp_ticket_url);
+        $this->assertSame('https://mercadopago.test/transfer/192766816003', $order->mp_ticket_url);
 
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/v1/payments')
-            && $request['payment_method_id'] === 'clabe'
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/v1/orders')
+            && $request['transactions']['payments'][0]['payment_method']['id'] === 'clabe'
+            && $request['transactions']['payments'][0]['payment_method']['type'] === 'bank_transfer'
             && isset($request['payer']['identification'])
             && str_ends_with((string) $request['payer']['email'], '@testuser.com'));
     }
 
-    public function test_sandbox_card_rejects_unsupported_brand(): void
+    public function test_sandbox_card_rejects_unsupported_payment_method(): void
     {
         Http::fake();
 
         $this->post(route('checkout.store'), [
             ...$this->basePayload(),
-            ...$this->cardPayload(['card_number' => '9999 9999 9999 9999']),
-        ])->assertSessionHasErrors('card_number');
+            ...$this->cardPayload(['payment_method_id' => 'unsupported']),
+        ])->assertSessionHasErrors('payment_method_id');
 
         $this->assertSame(0, OnlineOrder::query()->count());
         Http::assertNothingSent();
@@ -219,35 +233,70 @@ class CheckoutPaymentTest extends TestCase
         Http::assertNotSent(fn ($request) => ! str_contains($request->url(), '/users/me'));
     }
 
-    public function test_sandbox_blocks_live_credentials_before_payment(): void
+    public function test_sandbox_payment_uses_a_client_created_card_token(): void
     {
         Cache::flush();
-        Setting::setEncrypted('mp_access_token', 'APP_USR-4349955720506836-120615-abcdef-3906280635');
+        Setting::setEncrypted('mp_access_token', 'APP_USR-TEST-ACCOUNT-TOKEN');
 
         Http::fake([
             'api.mercadopago.com/users/me*' => Http::response([
-                'id' => 3906280635,
-                'nickname' => 'TESTUSER6347261980786894230',
-                'email' => 'test_user_6347261980786894230@testuser.com',
+                'id' => 123456789,
+                'nickname' => 'TESTUSER123456789',
+                'email' => 'test_user_123456789@testuser.com',
                 'tags' => ['test_user'],
             ], 200),
-            'api.mercadopago.com/v1/card_tokens*' => Http::response(['id' => 'CARD-TOKEN', 'live_mode' => true], 201),
+            'api.mercadopago.com/v1/orders' => Http::response($this->approvedOrderResponse(), 201),
         ]);
 
         $this->post(route('checkout.store'), [
             ...$this->basePayload(),
             ...$this->cardPayload(),
-        ])->assertInvalid(['payment' => 'producción (live)']);
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $this->assertSame(0, OnlineOrder::query()->count());
-        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/v1/payments'));
+        $this->assertSame('paid', OnlineOrder::query()->firstOrFail()->status);
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/v1/orders'));
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/v1/card_tokens'));
     }
 
-    public function test_sandbox_declined_payment_keeps_long_detail_message(): void
+    public function test_sandbox_declined_card_keeps_friendly_detail_message(): void
     {
         Http::fake([
-            'api.mercadopago.com/v1/card_tokens*' => Http::response(['id' => 'CARD-TOKEN-123'], 201),
-            'api.mercadopago.com/v1/payments' => Http::response([
+            'api.mercadopago.com/v1/orders' => Http::response([
+                'errors' => [[
+                    'code' => 'failed',
+                    'message' => 'The following transactions failed',
+                    'details' => ['PAY-FAIL-1: rejected_by_issuer'],
+                ]],
+                'data' => [
+                    'id' => 'ORD-FAIL-1',
+                    'status' => 'failed',
+                    'status_detail' => 'failed',
+                    'external_reference' => 'REF-TEST',
+                    'transactions' => ['payments' => [[
+                        'id' => 'PAY-FAIL-1',
+                        'status' => 'failed',
+                        'status_detail' => 'rejected_by_issuer',
+                        'payment_method' => ['id' => 'master', 'type' => 'credit_card'],
+                    ]]],
+                ],
+            ], 402),
+        ]);
+
+        $this->post(route('checkout.store'), [
+            ...$this->basePayload(),
+            ...$this->cardPayload(),
+        ])->assertSessionHasErrors('payment');
+
+        $order = OnlineOrder::query()->firstOrFail();
+
+        $this->assertSame('failed', $order->status);
+        $this->assertStringContainsString('El emisor de la tarjeta rechazó el pago', $order->mp_payment_status_detail);
+    }
+
+    public function test_sandbox_live_credentials_error_shows_helpful_message(): void
+    {
+        Http::fake([
+            'api.mercadopago.com/v1/orders' => Http::response([
                 'message' => 'Unauthorized use of live credentials',
                 'error' => 'unauthorized',
                 'status' => 401,
@@ -263,7 +312,64 @@ class CheckoutPaymentTest extends TestCase
         $order = OnlineOrder::query()->firstOrFail();
 
         $this->assertSame('failed', $order->status);
-        $this->assertStringContainsString('producción (live)', $order->mp_payment_status_detail);
+        $this->assertStringContainsString('credenciales live', $order->mp_payment_status_detail);
+        $this->assertStringContainsString('No cambies APP_USR- por TEST-', $order->mp_payment_status_detail);
+    }
+
+    public function test_order_webhook_updates_pending_order(): void
+    {
+        $order = OnlineOrder::create([
+            'folio' => '54321',
+            'reference' => 'REF-WEBHOOK-1',
+            'customer_name' => 'Cliente Prueba',
+            'customer_phone' => '3312345678',
+            'customer_email' => 'cliente@example.com',
+            'shipping_address' => ['street' => 'Av. Prueba'],
+            'subtotal' => 100,
+            'discount_total' => 0,
+            'shipping_cost' => 0,
+            'total' => 100,
+            'status' => 'pending',
+            'payment_method' => 'card',
+            'is_test' => true,
+            'mp_order_id' => 'ORD-WEBHOOK-1',
+        ]);
+
+        $order->items()->create([
+            'product_id' => $this->product->id,
+            'name' => $this->product->name,
+            'sku' => $this->product->sku,
+            'unit_price' => 100,
+            'quantity' => 1,
+        ]);
+
+        Http::fake([
+            'api.mercadopago.com/v1/orders/ORD-WEBHOOK-1' => Http::response([
+                'id' => 'ORD-WEBHOOK-1',
+                'status' => 'processed',
+                'status_detail' => 'accredited',
+                'external_reference' => 'REF-WEBHOOK-1',
+                'total_amount' => '100.00',
+                'transactions' => ['payments' => [[
+                    'id' => 'PAY-WEBHOOK-1',
+                    'amount' => '100.00',
+                    'status' => 'processed',
+                    'status_detail' => 'accredited',
+                    'payment_method' => ['id' => 'master', 'type' => 'credit_card'],
+                ]]],
+            ], 200),
+        ]);
+
+        $this->post(route('mercadopago.webhook'), [
+            'type' => 'order',
+            'data' => ['id' => 'ORD-WEBHOOK-1'],
+        ])->assertOk()->assertJson(['received' => true]);
+
+        $order->refresh();
+
+        $this->assertSame('paid', $order->status);
+        $this->assertSame('PAY-WEBHOOK-1', $order->mp_payment_id);
+        $this->assertSame(9, $this->product->fresh()->stock_quantity);
     }
 
     public function test_production_uses_checkout_pro(): void
@@ -295,6 +401,34 @@ class CheckoutPaymentTest extends TestCase
         Http::assertSent(fn ($request) => str_contains($request->url(), '/checkout/preferences'));
     }
 
+    private function approvedOrderResponse(array $overrides = []): array
+    {
+        $payment = array_merge([
+            'id' => 'PAY-TEST-123',
+            'amount' => '100.00',
+            'status' => 'processed',
+            'status_detail' => 'accredited',
+            'payment_method' => [
+                'id' => 'master',
+                'type' => 'credit_card',
+                'token' => 'CARD-TOKEN-123',
+                'installments' => 1,
+            ],
+        ], $overrides['payment'] ?? []);
+
+        return array_merge([
+            'id' => 'ORD-TEST-123',
+            'status' => 'processed',
+            'status_detail' => 'accredited',
+            'external_reference' => 'REF-TEST',
+            'total_amount' => '100.00',
+            'currency' => 'MXN',
+            'created_date' => now()->toIso8601String(),
+            'last_updated_date' => now()->toIso8601String(),
+            'transactions' => ['payments' => [$payment]],
+        ], array_diff_key($overrides, ['payment' => null]));
+    }
+
     private function basePayload(array $overrides = []): array
     {
         return array_merge([
@@ -319,12 +453,8 @@ class CheckoutPaymentTest extends TestCase
     {
         return array_merge([
             'payment_method' => 'card',
-            'card_number' => '5474 9254 3267 0366',
-            'card_holder' => 'APRO',
-            'card_expiration_month' => 11,
-            'card_expiration_year' => 30,
-            'card_security_code' => '123',
-            'card_type' => 'credit',
+            'card_token' => 'CARD-TOKEN-123',
+            'payment_method_id' => 'master',
             'installments' => 1,
         ], $overrides);
     }

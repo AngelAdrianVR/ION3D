@@ -67,6 +67,7 @@ Route::post('/checkout/coupons', [CheckoutController::class, 'validateCoupons'])
     ->middleware('throttle:20,1')
     ->name('checkout.coupons.validate');
 Route::get('/checkout/resultado/{reference}', [CheckoutController::class, 'result'])->name('checkout.result');
+Route::get('/comprobante/{reference}', [CheckoutController::class, 'receipt'])->name('checkout.receipt');
 Route::post('/mercadopago/webhook', [MercadoPagoController::class, 'webhook'])->name('mercadopago.webhook');
 
 // Endpoint ligero para obtener lista de servicios en el Modal de Citas

@@ -10,13 +10,14 @@ const props = defineProps({
     configurationError: { type: String, default: null },
     gatewayEnabled: { type: Boolean, default: true },
     sandbox: { type: Boolean, default: false },
+    publicKey: { type: String, default: null },
     minimumAmount: { type: Number, default: 5 },
     maxCoupons: { type: Number, default: 1 },
     testCardsEnabled: { type: Boolean, default: false },
     testCards: { type: Array, default: () => [] },
 });
 
-const { items, itemCount, subtotal, total, clearCart } = useCart();
+const { items, itemCount, subtotal, total } = useCart();
 
 onMounted(() => {
     if (items.value.length === 0) {
@@ -37,12 +38,8 @@ const form = useForm({
     state: '',
     notes: '',
     payment_method: 'card',
-    card_number: '',
-    card_holder: '',
-    card_expiration_month: '',
-    card_expiration_year: '',
-    card_security_code: '',
-    card_type: 'credit',
+    card_token: '',
+    payment_method_id: '',
     installments: 1,
     items: [],
     coupons: [],
@@ -61,6 +58,8 @@ const amount = (value) =>
 
 const paymentMethod = ref('card');
 const selectedTestCardId = ref(null);
+const tokenizing = ref(false);
+let mercadoPagoSdkPromise = null;
 
 const card = reactive({
     number: '',
@@ -113,6 +112,92 @@ const onCardTypeChange = () => {
     if (card.type !== 'credit') {
         card.installments = 1;
     }
+};
+
+const loadMercadoPagoClient = async () => {
+    if (!props.publicKey) {
+        throw new Error('Falta la Public Key de prueba de Mercado Pago.');
+    }
+
+    if (typeof window.MercadoPago !== 'function') {
+        if (!mercadoPagoSdkPromise) {
+            mercadoPagoSdkPromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = 'https://sdk.mercadopago.com/js/v2';
+                script.async = true;
+                script.onload = () => {
+                    if (typeof window.MercadoPago === 'function') {
+                        resolve();
+                    } else {
+                        reject(new Error('No se pudo inicializar el servicio seguro de Mercado Pago.'));
+                    }
+                };
+                script.onerror = () => reject(new Error('No se pudo cargar el servicio seguro de Mercado Pago.'));
+                document.head.appendChild(script);
+            }).catch((error) => {
+                mercadoPagoSdkPromise = null;
+                throw error;
+            });
+        }
+
+        await mercadoPagoSdkPromise;
+    }
+
+    if (typeof window.MercadoPago !== 'function') {
+        throw new Error('No se pudo inicializar el servicio seguro de Mercado Pago.');
+    }
+
+    return new window.MercadoPago(props.publicKey, { locale: 'es-MX' });
+};
+
+const mercadopagoAllowsHttp = computed(() => {
+    if (typeof window === 'undefined') return true;
+
+    return window.location.protocol === 'https:' || /^TEST/.test(props.publicKey || '');
+});
+
+const mercadoPagoErrorMessage = (error) => {
+    if (typeof error === 'string') {
+        if (/ssl|secure connection/i.test(error)) {
+            return 'Mercado Pago exige HTTPS para validar tarjetas. Abre el checkout por HTTPS (o usa un túnel) e inténtalo de nuevo.';
+        }
+
+        return error;
+    }
+
+    if (Array.isArray(error)) {
+        const messages = error
+            .map((item) => item?.description || item?.message)
+            .filter(Boolean);
+
+        if (messages.length) {
+            return messages.join(' ');
+        }
+    }
+
+    return error?.message || null;
+};
+
+const paymentMethodIdForCard = () => {
+    const number = card.number.replace(/\D/g, '');
+    let brand = null;
+
+    if (/^4/.test(number)) {
+        brand = 'visa';
+    } else if (/^3[47]/.test(number)) {
+        brand = 'amex';
+    } else if (/^5[1-5]/.test(number) || /^2(2[2-9]|[3-6]|7[01]|720)/.test(number)) {
+        brand = 'mastercard';
+    }
+
+    if (!brand) {
+        throw new Error('La marca de tarjeta no es compatible. Usa Visa, Mastercard o American Express.');
+    }
+
+    if (brand === 'amex') return 'amex';
+    if (card.type === 'debit') return brand === 'visa' ? 'debvisa' : 'debmaster';
+
+    return brand === 'mastercard' ? 'master' : 'visa';
 };
 
 const applyTestCard = (testCard) => {
@@ -247,7 +332,7 @@ const scrollToFirstError = (errors) => {
 };
 
 const canPay = computed(() => {
-    if (items.value.length === 0 || form.processing) return false;
+    if (items.value.length === 0 || form.processing || tokenizing.value) return false;
     if (!props.gatewayEnabled) return true;
     if (props.configurationError || !props.mercadoPagoConfigured) return false;
     if (minimumError.value) return false;
@@ -256,6 +341,8 @@ const canPay = computed(() => {
         if (!form.customer_email) return false;
 
         if (paymentMethod.value === 'card') {
+            if (!mercadopagoAllowsHttp.value) return false;
+
             const expiration = parseExpiration();
 
             return card.number.replace(/\D/g, '').length >= 13
@@ -268,9 +355,12 @@ const canPay = computed(() => {
     return true;
 });
 
-const submit = () => {
-    if (!canPay.value) return;
+const submit = async () => {
+    if (!canPay.value || tokenizing.value) return;
 
+    form.clearErrors('payment');
+    form.card_token = '';
+    form.payment_method_id = '';
     form.items = items.value.map((item) => ({ id: item.id, quantity: item.quantity }));
     form.coupons = appliedCoupons.value.map((coupon) => coupon.code);
 
@@ -278,22 +368,60 @@ const submit = () => {
         form.payment_method = paymentMethod.value;
 
         if (paymentMethod.value === 'card') {
+            if (!mercadopagoAllowsHttp.value) {
+                form.setError('payment', 'Mercado Pago exige HTTPS para validar tarjetas. Abre el checkout por HTTPS (o usa un túnel) e inténtalo de nuevo.');
+
+                return;
+            }
+
             const expiration = parseExpiration();
 
-            form.card_number = card.number;
-            form.card_holder = card.holder;
-            form.card_expiration_month = expiration?.month ?? '';
-            form.card_expiration_year = expiration?.year ?? '';
-            form.card_security_code = card.cvv;
-            form.card_type = card.type;
+            if (!expiration) {
+                form.setError('payment', 'La fecha de vencimiento de la tarjeta no es válida.');
+
+                return;
+            }
+
             form.installments = card.installments;
+
+            tokenizing.value = true;
+
+            try {
+                const mercadoPago = await loadMercadoPagoClient();
+                const cardToken = await mercadoPago.createCardToken({
+                    cardNumber: card.number.replace(/\D/g, ''),
+                    cardholderName: card.holder.trim(),
+                    cardExpirationMonth: String(expiration.month),
+                    cardExpirationYear: String(expiration.year),
+                    securityCode: card.cvv,
+                });
+
+                if (!cardToken?.id) {
+                    throw new Error('Mercado Pago no devolvió el token de la tarjeta.');
+                }
+
+                if (cardToken.live_mode === true) {
+                    console.warn('Mercado Pago generó un token live_mode. Verifica que la Public Key sea la del selector Prueba.');
+                }
+
+                form.card_token = cardToken.id;
+                form.payment_method_id = paymentMethodIdForCard();
+            } catch (error) {
+                form.setError('payment', mercadoPagoErrorMessage(error) || 'No se pudo validar la tarjeta con Mercado Pago.');
+
+                return;
+            } finally {
+                tokenizing.value = false;
+            }
         }
     }
 
     form.post(route('checkout.store'), {
         preserveScroll: true,
         onSuccess: () => {
-            clearCart();
+            // El carrito se vacía únicamente cuando el pedido queda pagado o
+            // pendiente (ver Checkout/Result.vue), para no perderlo si el pago
+            // es rechazado.
             window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
         },
         onError: (errors) => scrollToFirstError(errors),
@@ -480,6 +608,13 @@ const heroSubtitle = computed(() =>
                             </div>
 
                             <div v-if="paymentMethod === 'card'" class="mt-4">
+                                <div v-if="!mercadopagoAllowsHttp" class="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700">
+                                    <strong class="font-bold">Mercado Pago requiere HTTPS para validar tarjetas.</strong>
+                                    Estás abriendo el checkout por <code class="font-mono">http://</code>. Usa una URL HTTPS
+                                    (por ejemplo, un túnel) o una Public Key que empiece con <code class="font-mono">TEST-</code>.
+                                    OXXO y transferencia SPEI sí funcionan sin HTTPS.
+                                </div>
+
                                 <div v-if="testCards.length" class="mb-4">
                                     <p class="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">Tarjetas de prueba</p>
                                     <div class="flex flex-wrap gap-2">
@@ -753,15 +888,17 @@ const heroSubtitle = computed(() =>
                                 :class="canPay ? 'bg-green-500 hover:bg-green-600 shadow-lg shadow-green-500/20' : 'bg-slate-300 cursor-not-allowed'"
                                 :disabled="!canPay"
                             >
-                                <svg v-if="!form.processing" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
+                                <svg v-if="!form.processing && !tokenizing" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
                                 <svg v-else class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-                                {{ form.processing
-                                    ? 'Procesando…'
-                                    : (!gatewayEnabled
-                                        ? 'Pagar (modo desarrollo)'
-                                        : (sandbox
-                                            ? `Pagar ${amount(discountedTotal)}`
-                                            : 'Pagar con Mercado Pago')) }}
+                                {{ tokenizing
+                                    ? 'Validando tarjeta…'
+                                    : (form.processing
+                                        ? 'Procesando…'
+                                        : (!gatewayEnabled
+                                            ? 'Pagar (modo desarrollo)'
+                                            : (sandbox
+                                                ? `Pagar ${amount(discountedTotal)}`
+                                                : 'Pagar con Mercado Pago'))) }}
                             </button>
 
                             <p class="text-xs text-slate-400 mt-3 text-center">

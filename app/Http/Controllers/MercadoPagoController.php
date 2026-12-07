@@ -15,17 +15,19 @@ class MercadoPagoController extends Controller
     {
         $type = $request->input('type') ?? $request->input('topic');
 
-        if ($type !== 'payment') {
+        if (! in_array($type, ['payment', 'order'], true)) {
             return response()->json(['received' => true]);
         }
 
-        $paymentId = $request->input('data.id') ?? $request->input('id');
+        $resourceId = $request->input('data.id') ?? $request->input('id');
 
-        if (! $paymentId) {
+        if (! $resourceId) {
             return response()->json(['received' => true]);
         }
 
-        $payment = $mercadoPago->getPayment($paymentId);
+        $payment = $type === 'order'
+            ? $mercadoPago->getOrder($resourceId)
+            : $mercadoPago->getPayment($resourceId);
 
         if (! $payment) {
             return response()->json(['received' => true]);

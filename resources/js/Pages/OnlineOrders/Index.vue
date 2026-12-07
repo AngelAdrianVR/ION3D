@@ -307,6 +307,7 @@ const columns = [
                         {{ selectedOrder.payment_method === 'development' ? 'Simulado (desarrollo)' : 'Mercado Pago' }}
                     </n-descriptions-item>
                     <n-descriptions-item label="Referencia MP">{{ selectedOrder.mp_payment_id || '—' }}</n-descriptions-item>
+                    <n-descriptions-item v-if="selectedOrder.mp_order_id" label="Orden MP">{{ selectedOrder.mp_order_id }}</n-descriptions-item>
                     <n-descriptions-item v-if="selectedOrder.paid_at" label="Pagado el">{{ formatDate(selectedOrder.paid_at) }}</n-descriptions-item>
                 </n-descriptions>
 
