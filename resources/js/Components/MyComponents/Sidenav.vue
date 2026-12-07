@@ -131,6 +131,7 @@ const filteredPosItems = computed(() => {
         { name: 'Cajas', route: 'cash-registers.index', permission: 'pos.access' }, // Asumimos acceso si entra al POS
         { name: 'Ventas', route: 'orders.index', permission: 'orders.index' },
         { name: 'Pedidos', route: 'online-orders.index', permission: 'orders.index' },
+        { name: 'Cupones de descuento', route: 'coupons.index', permission: 'orders.index' },
     ];
     return items.filter(item => can(item.permission));
 });

@@ -121,7 +121,7 @@ export default {
         <n-global-style />
         <n-message-provider>
         
-            <div class="min-h-screen flex flex-col relative bg-slate-100 font-sans text-slate-800 selection:bg-[#2f4b59] selection:text-white overflow-x-hidden">
+            <div class="min-h-screen flex flex-col relative bg-slate-100 font-sans text-slate-800 selection:bg-[#2f4b59] selection:text-white overflow-x-clip">
                 
                 <!-- Fondo Decorativo Sutil -->
                 <div class="fixed inset-0 pointer-events-none z-0 opacity-[0.3]" 

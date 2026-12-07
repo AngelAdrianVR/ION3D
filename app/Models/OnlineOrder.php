@@ -28,11 +28,14 @@ class OnlineOrder extends Model
 
     protected $casts = [
         'shipping_address' => 'array',
+        'coupons' => 'array',
         'subtotal' => 'decimal:2',
+        'discount_total' => 'decimal:2',
         'shipping_cost' => 'decimal:2',
         'total' => 'decimal:2',
         'paid_at' => 'datetime',
         'stock_decremented_at' => 'datetime',
+        'coupons_applied_at' => 'datetime',
         'is_test' => 'boolean',
         'payment_received_at' => 'datetime',
         'in_process_at' => 'datetime',
@@ -45,6 +48,11 @@ class OnlineOrder extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OnlineOrderItem::class);
+    }
+
+    public function couponUsages(): HasMany
+    {
+        return $this->hasMany(CouponUsage::class);
     }
 
     public function statusUpdatedBy(): BelongsTo
